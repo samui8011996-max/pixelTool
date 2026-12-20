@@ -82,8 +82,13 @@
   .pxtool .pxi{width:17px;height:17px}
   .pxtool u{text-decoration:none}
   /* 直線是套在筆／橡皮擦上的開關，方框↔套索是套在選取上的，所以跟工具分開排 */
-  .pxmodes{display:flex;flex-direction:column;gap:4px;margin-top:6px;
-    border-top:1px dashed var(--line);padding-top:6px}
+  .pxmodes{display:flex;flex-direction:column;gap:4px;margin-top:2px}
+  /* 分區小標題：工具／畫法／輔助、筆刷／顏色、檢視／剪貼簿、選取範圍／這一層／畫布 */
+  .pxsec{display:block;font-style:normal;font-size:11px;font-weight:700;color:var(--ink2);
+    letter-spacing:1px;margin:6px 2px 0;padding-top:6px;border-top:1px dashed var(--line)}
+  .pxtools > .pxsec:first-child{margin-top:0;padding-top:0;border-top:none}
+  .pxhead{display:block;width:100%;font-size:12px;font-weight:700;color:var(--ink2);margin:0 0 4px}
+  .pxglab{font-style:normal;font-size:11px;font-weight:700;color:var(--ink2);white-space:nowrap;margin-right:2px}
   .pxmode{display:flex;align-items:center;gap:4px;padding:5px 6px;border-radius:8px;
     background:var(--paper2);border:2px solid var(--line);
     font-size:11px;font-weight:700;color:var(--ink2);white-space:nowrap}
@@ -191,6 +196,7 @@
      列高 minmax(0,1fr) / auto / minmax(0,auto)：
      圖層吃掉剩下的高度，色環照自己的高度擺，
      視窗不夠高時它可以被壓縮，再靠自己的捲軸捲。 */
+  .pxselg #pxSelBar:empty{display:none}
   .pxgrip{display:none}   /* 手機（窄版面）不用把手；寬版面在下面打開 */
   @media (min-width:761px){
     .pxbody{display:grid;gap:8px;
@@ -243,6 +249,8 @@
   .pxcol,.pxmore{display:none}
 
   @media (max-width:760px){
+    .pxsec,.pxhead,.pxglab{display:none}   /* 手機上空間小，分區小標題收起來 */
+    .pxselg + .pxsep{display:none}
     .pxbody{flex-direction:column;gap:6px;padding:6px}
     /* 畫布排第一個而且吃掉剩下的高度；圖層搬到畫布下面
        （本來擠在右邊那一欄，畫布被壓得很小） */

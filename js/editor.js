@@ -1058,6 +1058,7 @@ const PixEd = {
     return opening;
   },
   _popupShut(id) { if (id === 'pxAdj') this.adjClose(); },
+  fitView() { if (this._nav && this.doc) this._nav.zoomTo(this.fitZoom()); },
   zoomBy(d) {
     if (!this._nav || !this.doc) return;
     this._nav.zoomTo(pxZoomStep(this.zoom || 1, d, PX_ZOOM_MAX));
@@ -1099,6 +1100,7 @@ const PixEd = {
   refreshPickBtn() {
     const b = document.getElementById('pxPick');
     if (b) b.classList.toggle('on', this.picking);
+    this.refreshTools();
   },
   /* 點色票或取色筆選的顏色：色環的指標要跟著跳過去 */
   pickColor(c) {
@@ -1234,7 +1236,8 @@ const PixEd = {
             <button class="pxcol" onclick="PixEd.togglePal()" title="顏色">
               <i id="pxColDot" style="background:${this.color}"></i>
             </button>
-            ${PaintKit.stepper('筆刷', 'PixEd.brushBy', this.brush, 'px', 'pxBrushLab')}
+            <b class="pxhead">筆刷</b>
+            ${PaintKit.stepper('大小', 'PixEd.brushBy', this.brush, 'px', 'pxBrushLab')}
             <button class="btn ghost sm pxtipbtn" id="pxTipBtn" onclick="PixEd.toggleTips()" title="筆尖">${this.tipBtnHTML()}</button>
             <button class="pxmore" onclick="PixEd.toggleMore()" title="更多">⋯</button>
           </div>
@@ -1242,6 +1245,7 @@ const PixEd = {
             <!-- 手機上這兩塊是浮出來的，要有叉叉關掉；電腦上它們是版面的一部分，
                  叉叉會被 CSS 藏起來 -->
             <span class="pxpopx"><button class="pxx" onclick="PixEd.togglePal()" title="收起來">✕</button></span>
+            <b class="pxhead">顏色</b>
             ${PaintKit.wheelHTML('pxWheel')}
             <div class="pxsws">${sw}</div>
             <div class="pxcur">
@@ -1263,12 +1267,15 @@ const PixEd = {
                電腦跟手機都放這裡，同一份，不會兩邊各一顆。 -->
           <div class="pxcanvasbar">
             <span class="pxg">
+              <i class="pxglab">檢視</i>
               ${PaintKit.stepper(PaintKit.icon('zoom'), 'PixEd.zoomBy', pxZoomLabel(this.zoom || 1), '×', 'pxZoomLab')}
+              <button class="btn ghost sm" onclick="PixEd.fitView()" title="整張塞進畫面">整張</button>
               <button class="btn ghost sm pxicon pxpan${this.pan ? ' on' : ''}" id="pxPan"
                 onclick="PixEd.togglePan()" title="移動畫面">${PaintKit.icon('hand')}</button>
             </span>
             <i class="pxsep"></i>
             <span class="pxg">
+              <i class="pxglab">剪貼簿</i>
               <button class="btn ghost sm" onclick="PixEd.copy()">複製</button>
               <button class="btn ghost sm" onclick="PixEd.cut()">剪下</button>
               <button class="btn ghost sm" onclick="PixEd.paste()">貼上</button>
@@ -1330,7 +1337,8 @@ const PixEd = {
       </div>
 
       <div class="pxbot">
-        <span id="pxSelBar" class="pxgrp"></span>
+        <span class="pxg pxselg"><i class="pxglab">選取範圍</i><span id="pxSelBar" class="pxgrp"></span></span>
+        <i class="pxsep"></i>
         <!-- 電腦上這層是 display:contents，裡面的東西直接攤平排在這條上；
              手機上它整個變成「⋯」拉出來的浮層。同一份 DOM，不用複製兩套。 -->
         <!-- 電腦上這層是 display:contents，裡面的東西直接攤平排在這條上；
@@ -1339,11 +1347,12 @@ const PixEd = {
         <span class="pxgrp pxextra" id="pxExtra">
           <span class="pxpopx"><button class="pxx" onclick="PixEd.toggleMore()" title="收起來">✕</button></span>
           <span class="pxg">
-            <button class="btn ghost sm" onclick="PixEd.toggleAdj()">調色</button>
+            <i class="pxglab">這一層</i>
+            <button class="btn ghost sm" onclick="PixEd.toggleAdj()" title="色相、飽和度、明度">調色</button>
             <button class="btn ghost sm" onclick="PixEd.maskApply()">套用蒙版</button>
             <button class="btn ghost sm" onclick="PixEd.maskDel()">刪蒙版</button>
           </span>
-          ${extraHTML ? `<i class="pxsep"></i><span class="pxg">${extraHTML}</span>` : ''}
+          ${extraHTML ? `<i class="pxsep"></i><span class="pxg"><i class="pxglab">畫布</i>${extraHTML}</span>` : ''}
         </span>
         ${d.note ? `<span class="small pxnote">${d.note}</span>` : ''}
       </div>`;
@@ -1394,24 +1403,33 @@ const PixEd = {
     const box = document.getElementById('pxTools');
     if (box) {
       const d = this.doc;
-      const tools = PX_TOOLS.map(([t, ic, lb]) =>
-        `<button class="pxtool${this.tool === t ? ' on' : ''}" onclick="PixEd.setTool('${t}')" title="${lb}">
-           ${PaintKit.icon(ic)}<u>${lb}</u></button>`).join('');
+      const tools = '<i class="pxsec">工具</i>' + PX_TOOLS.map(([t, ic, lb]) =>
+        `<button class="pxtool${this.tool === t && !this.picking ? ' on' : ''}" onclick="PixEd.setTool('${t}')" title="${lb}">
+           ${PaintKit.icon(ic)}<u>${lb}</u></button>`).join('') +
+        `<button class="pxtool${this.picking ? ' on' : ''}" onclick="PixEd.startPick()" title="取色：點畫布上的一格，拿那個顏色">
+           ${PaintKit.icon('pick')}<u>取色</u></button>`;
       /* 模式：直線套在筆／橡皮擦上，方框↔套索套在選取上。
          手機上只留 <i> 的圖示，<u> 的字會被 CSS 收起來，一排才塞得下。 */
       const mode = (on, fn, ic, lb, tip) =>
         `<button class="pxmode${on ? ' on' : ''}" onclick="${fn}" title="${tip}">${PaintKit.icon(ic)}<u>${lb}</u></button>`;
+      /* 「畫法」只列現在這個工具用得到的；「輔助」不管哪個工具都能開 */
+      const t = this.tool;
+      let how = '';
+      if (t === 'pen' || t === 'erase') how = mode(this.line, 'PixEd.toggleLine()', 'line', '直線', '直線模式：筆和橡皮擦都會畫成直線');
+      else if (t === 'sel') how =
+        mode(this.selMode === 'rect', "PixEd.setSelMode('rect')", 'rect', '方框', '拉方框選取') +
+        mode(this.selMode === 'lasso', "PixEd.setSelMode('lasso')", 'lasso', '套索', '自由套索選取');
+      else if (t === 'shape') how =
+        mode(this.shapeKind === 'rect', "PixEd.setShapeKind('rect')", 'rect', '方形', '拉方形色塊') +
+        mode(this.shapeKind === 'circle', "PixEd.setShapeKind('circle')", 'circle', '圓形', '拉圓形色塊') +
+        mode(this.shapeFill === 'solid', "PixEd.setShapeFill('solid')", 'fillsolid', '實心', '整個填滿') +
+        mode(this.shapeFill === 'hollow', "PixEd.setShapeFill('hollow')", 'fillhollow', '空心', '只畫外框');
+      const aid = (d.mirror ? mode(this.mirror, 'PixEd.toggleMirror()', 'mirror', '對稱', '左右對稱') : '') +
+        (d.ghost ? mode(this.ghost, 'PixEd.toggleGhost()', 'ghost', '墊圖', '把原本的圖淡淡墊在底下當參考') : '');
       const modes = `
         <div class="pxmodes">
-          ${mode(this.line, 'PixEd.toggleLine()', 'line', '直線', '直線模式：筆和橡皮擦都會畫成直線')}
-          ${mode(this.tool === 'sel' && this.selMode === 'rect', "PixEd.setSelMode('rect')", 'rect', '方框', '拉方框選取')}
-          ${mode(this.tool === 'sel' && this.selMode === 'lasso', "PixEd.setSelMode('lasso')", 'lasso', '套索', '自由套索選取')}
-          ${this.tool === 'shape' ? mode(this.shapeKind === 'rect', "PixEd.setShapeKind('rect')", 'rect', '方形', '拉方形色塊') : ''}
-          ${this.tool === 'shape' ? mode(this.shapeKind === 'circle', "PixEd.setShapeKind('circle')", 'circle', '圓形', '拉圓形色塊') : ''}
-          ${this.tool === 'shape' ? mode(this.shapeFill === 'solid', "PixEd.setShapeFill('solid')", 'fillsolid', '實心', '整個填滿') : ''}
-          ${this.tool === 'shape' ? mode(this.shapeFill === 'hollow', "PixEd.setShapeFill('hollow')", 'fillhollow', '空心', '只畫外框') : ''}
-          ${d.mirror ? mode(this.mirror, 'PixEd.toggleMirror()', 'mirror', '對稱', '左右對稱') : ''}
-          ${d.ghost ? mode(this.ghost, 'PixEd.toggleGhost()', 'ghost', '墊圖', '把原本的圖淡淡墊在底下當參考') : ''}
+          ${how ? `<i class="pxsec">畫法</i>${how}` : ''}
+          ${aid ? `<i class="pxsec">輔助</i>${aid}` : ''}
         </div>`;
       box.innerHTML = tools + modes;
     }
