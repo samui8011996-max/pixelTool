@@ -297,7 +297,7 @@ const Gallery = {
       <button class="card newcard" onclick="Gallery.askNew()"><span>＋</span><b>新畫布</b></button>
       <button class="card newcard" onclick="Gallery.fromImage()"><span>🖼</span><b>從圖片開始</b></button>
       <button class="card newcard" onclick="Gallery.fromPsd()"><span>📚</span><b>匯入 PSD</b></button>
-      ${SITE_FILES.map((s, i) => `<button class="card newcard" onclick="Gallery.fromSite(${i})"><span>☁️</span><b>${escH(s.nm)}</b><span class="small">網站上的 PSD，點一下匯入</span></button>`).join('')}
+      ${SITE_FILES.map((s, i) => `<button class="card newcard" onclick="Gallery.fromSite(${i})" title="網站上的 PSD，點一下匯入"><span>📄</span><b>${escH(s.nm)}</b></button>`).join('')}
       ${cards}`;
   },
 
