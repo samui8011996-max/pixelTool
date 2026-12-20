@@ -1,0 +1,100 @@
+/* ==========================================================================
+   app.css — 獨立版的外殼（作品集、對話框）＋ iPad 觸控尺寸
+
+   編輯器本身的樣式在 index.html 裡（從小木屋原封不動搬過來），
+   這裡只加不改；iPad 那段用 (pointer:coarse) 包起來，電腦上不受影響。
+   ========================================================================== */
+
+html,body{height:100%;overflow:hidden}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+
+/* ---------- 作品集 ---------- */
+#gallery{height:100%;overflow:auto;-webkit-overflow-scrolling:touch;padding:0 20px 40px}
+.ghead{display:flex;align-items:baseline;gap:12px;padding:22px 2px 14px}
+.ghead h1{margin:0;font-size:26px;letter-spacing:1px;font-weight:normal}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:16px}
+.card{background:var(--card);border:2px solid var(--line2);border-radius:14px;overflow:hidden;
+  display:flex;flex-direction:column;padding:0;text-align:left}
+.card .thumb{aspect-ratio:1;width:100%;display:flex;align-items:center;justify-content:center;padding:12px;
+  background-color:#FDF8F7;
+  background-image:conic-gradient(#EFE1DE 25%,transparent 0 50%,#EFE1DE 0 75%,transparent 0);
+  background-size:16px 16px;border-bottom:2px solid var(--line)}
+.card .thumb img{max-width:100%;max-height:100%;image-rendering:pixelated}
+.card .meta{display:grid;grid-template-columns:1fr auto;align-items:center;padding:8px 10px;gap:0 6px}
+.card .nm{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.card .sz{grid-row:2;font-size:12px;color:var(--ink2)}
+.card .more{grid-row:1/3;grid-column:2;font-size:22px;width:40px;height:40px;border-radius:10px;color:var(--ink2)}
+.card .more:active{background:var(--line)}
+.newcard{align-items:center;justify-content:center;aspect-ratio:1;border-style:dashed;
+  background:var(--paper2);color:var(--ink2);gap:6px}
+.newcard span{font-size:44px;line-height:1}
+.newcard b{font-weight:normal;font-size:16px}
+.newcard:active{background:var(--line)}
+
+/* ---------- 對話框 ---------- */
+.dlg{position:fixed;inset:0;z-index:200;background:#40141F66;display:none;align-items:center;justify-content:center;padding:20px}
+.dlg.on{display:flex}
+.dlgbox{background:var(--paper);border:2px solid var(--line2);border-radius:16px;padding:20px;
+  width:100%;max-width:440px;max-height:86vh;overflow:auto;box-shadow:0 10px 30px var(--shadow)}
+.dlgbox h3{margin:0 0 10px;font-size:20px;font-weight:normal}
+.sizes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0 14px}
+.sizes button{background:var(--card);border:2px solid var(--line2);border-radius:10px;padding:12px 4px;font-size:14px}
+.sizes button:active{border-color:var(--accent);background:#F3E1E1}
+.sizerow{display:flex;align-items:center;gap:10px;margin:8px 0}
+.sizerow label,.nmrow{display:flex;align-items:center;gap:6px;flex:1}
+.nmrow{margin:10px 0}
+.sizerow input,.nmrow input{flex:1;min-width:0;font-family:inherit;font-size:17px;padding:10px;
+  border:2px solid var(--line2);border-radius:10px;background:var(--card);color:var(--ink)}
+.dlgacts{display:flex;justify-content:flex-end;gap:10px;margin-top:16px}
+.dlgacts .btn{padding:11px 20px;font-size:16px}
+.menulist{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.menulist .btn{padding:13px;font-size:16px}
+.btn.danger{background:var(--danger)}
+.anchors{display:grid;grid-template-columns:repeat(3,44px);gap:4px}
+.anchors button{width:44px;height:44px;border-radius:8px;background:var(--card);border:2px solid var(--line2)}
+.anchors button.on{background:var(--accent);border-color:var(--accent)}
+
+#toast{bottom:calc(90px + env(safe-area-inset-bottom))}
+
+/* 編輯器要蓋住瀏海／Home 條的安全區 */
+.pxed{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+.pxbot{padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+
+/* ==========================================================================
+   iPad（觸控、寬螢幕）：版面維持電腦的三欄，但所有按得到的東西都放大到
+   手指按得準的大小（約 40px）。工具字留著，iPad 寬度夠。
+   ========================================================================== */
+@media (pointer:coarse) and (min-width:761px){
+  .pxbody{grid-template-columns:auto minmax(0,1fr) 230px;gap:10px;padding:10px}
+  .pxtool{padding:10px 12px;font-size:15px;gap:8px;border-radius:12px}
+  .pxtool .pxi{width:22px;height:22px}
+  .pxtools{gap:6px}
+  .pxmode{padding:9px 10px;font-size:13px;border-radius:10px}
+  .pxmode .pxi{width:18px;height:18px}
+  .btn.sm{padding:9px 13px;font-size:14px}
+  .btn.sm.pxicon{padding:9px 11px}
+  .btn .pxi{width:18px;height:18px}
+  .pxtop{padding:8px 14px;gap:8px}
+  .pxtop .pxttl{font-size:18px}
+  .pxtop .pxx{font-size:28px;padding:0 10px}
+  .pxsw{width:30px;height:30px;border-radius:7px;margin:3px}
+  .pxpal canvas{max-width:200px}
+  .pxhex{font-size:15px;padding:7px}
+  .pxcur > span:first-child{width:34px;height:34px}
+  .pxctl .btn.sm{padding:9px 14px;font-size:17px}
+  .pxlayers{padding:8px}
+  .pkhead{font-size:14px}
+  .pkhead .pkacts{gap:4px}
+  .pkhead .pkacts button{width:34px;height:34px;border-radius:8px}
+  .pkhead .pkacts .pxi{width:17px;height:17px}
+  .pklay{padding:4px;gap:5px}
+  .pklay .pkthumb{width:40px;height:40px;flex-basis:40px}
+  .pklay .pkeye{width:30px;height:30px}
+  .pklay .pknm{font-size:13px}
+  .pklay .pkedit{width:28px;height:28px}
+  .pklay .pkmv button{width:26px;height:20px;font-size:9px}
+  .pkopa,.pkblend{font-size:13px}
+  .pkblend select{font-size:14px;padding:6px}
+  .pxadjrow{font-size:14px}
+  .pxwrap{padding:10px}
+}

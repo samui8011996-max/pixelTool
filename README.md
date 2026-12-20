@@ -1,0 +1,23 @@
+# 像素畫工作室
+
+小木屋（game_cabine）裡的 PixEd 像素編輯器，抽出來的獨立版，主要給 iPad 用。
+
+- `js/paintkit.js` `js/editor.js` `js/assets.js`：從 game_cabine 的 17_paintkit / 18_editor / 25_pxassets 複製，iPad 改動處都標了「iPad」
+- `js/app.js`：作品集、新畫布、IndexedDB 存檔、doc 物件
+- `js/psd.js`：讀 PSD／PSB（保留圖層、名稱、隱藏、不透明度、混合模式、剪裁、蒙版），不靠外部套件
+- `editor.css`：從小木屋 index.html 搬來的編輯器樣式；`app.css`：作品集 + iPad 觸控尺寸
+
+## 功能
+- 畫布尺寸不限（只受瀏覽器 canvas 上限）
+- 筆尖 12 種：方頭、圓頭、壓感、壓感柔邊、柔邊網點、各種密度的網點／格紋（網點對齊畫布，疊塗不亂）
+- 匯入 PSD：作品集的「匯入 PSD」
+- 配色：復古玫瑰（Petal Ivory / Dusty Blush / Muted Rose / Merlot / Black Cherry）
+
+## iPad
+- Apple Pencil 第一次碰畫布就自動切「只用筆畫」：手指單指拖＝移動、兩指＝縮放，手掌不會畫到
+- 兩指點一下＝復原，三指點一下＝重做
+- Safari 分享 →「加入主畫面」就是全螢幕 App，離線也能開
+
+## 部署（Cloudflare Pages）
+整個資料夾推到 GitHub，Pages 連這個 repo，Build command 留空、Output directory `/`。
+改了檔案記得把 `sw.js` 的 `V` 加一。

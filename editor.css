@@ -1,0 +1,412 @@
+  :root{
+    --paper:#F5EBE8; --paper2:#E8D8D4; --ink:#40141F; --ink2:#7A4F55;
+    --line:#DCC5C0; --line2:#B98983; --accent:#8C2F3F; --accent2:#B98983;
+    --gold:#b0883a; --danger:#a8323e; --card:#FBF5F3; --shadow:rgba(64,20,31,.16);
+    --grass:#c9c46b; --grass2:#c2bd63; --sky:#12a7cd; --fence:#8a6b45;
+    --soil:#7a5a3c; --floor:#e3c79a; --floor2:#d8b985;
+  }
+  /* Cubic 11：11px 的點陣中文字（OFL，字檔放在專案根目錄）。
+     它照 11x11 的格子設計，字級用 11 的倍數才會是乾淨的方塊。
+     font-synthesis:none 是不要讓瀏覽器自己做假粗體——點陣字被加粗會糊掉。 */
+  @font-face{
+    font-family:"Cubic 11";
+    src:url("Cubic_11.ttf") format("truetype");
+    font-weight:normal;font-style:normal;font-display:swap;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;font-synthesis:none;
+    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  input,textarea{-webkit-user-select:text;user-select:text}
+  html,body{margin:0;padding:0;background:var(--paper);color:var(--ink);
+    font-family:"Cubic 11","Noto Serif TC","Songti TC",serif;font-size:16px;
+    -webkit-text-size-adjust:100%;touch-action:manipulation;overscroll-behavior:none}
+  button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+  /* 比 .splash(80) 高，開場畫面上的「找回碼」面板才蓋得過去 */
+  .mask{position:fixed;inset:0;background:#40141F66;z-index:90;display:none;align-items:flex-end;justify-content:center}
+  .mask.show{display:flex}
+  .sheet{background:var(--paper);width:100%;max-width:640px;border-radius:18px 18px 0 0;padding:16px 16px 22px;max-height:82vh;overflow:auto}
+  .sheethead{display:flex;align-items:center;margin-bottom:10px}
+  .sheethead h3{margin:0;font-size:18px}
+  .sheethead .close{margin-left:auto;font-size:22px;color:var(--ink2);padding:0 6px}
+  /* ==========================================================================
+     全頁像素編輯器（18_editor / PixEd）
+
+     不是 sheet，是自己一層鋪滿螢幕的浮層——畫素材是這個遊戲的重點，值得一整頁。
+     電腦：左工具 ／ 中畫布 ／ 右圖層。
+     手機：畫布在最上面、吃掉大部分高度，圖層橫排在畫布下方，工具再下面一排。
+     ========================================================================== */
+  /* 捲軸配合主題：預設的灰白捲軸擺在這種紙色調上很突兀 */
+  *{scrollbar-width:thin;scrollbar-color:var(--line2) var(--paper2)}
+  ::-webkit-scrollbar{width:11px;height:11px}
+  ::-webkit-scrollbar-track{background:var(--paper2)}
+  ::-webkit-scrollbar-thumb{background:var(--line2);border-radius:6px;
+    border:2px solid var(--paper2)}
+  ::-webkit-scrollbar-thumb:hover{background:var(--ink2)}
+  ::-webkit-scrollbar-corner{background:var(--paper2)}
+
+  .pxed{position:fixed;inset:0;z-index:95;background:var(--paper);display:none;
+    flex-direction:column;overflow:hidden}
+  .pxed.on{display:flex}
+
+  .pxtop{flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:8px 12px;
+    flex-wrap:wrap;background:var(--paper2);border-bottom:2px solid var(--line2)}
+  .pxtop .pxttl{flex:none;font-size:16px;white-space:nowrap}
+  .pxtop .pxtabs{flex:none;display:flex;gap:4px;margin-left:6px}
+  /* flex:none 很重要：預設會被壓縮，一擠就換成上下兩排，上面那條就變兩倍高 */
+  .pxtop .pxtopacts{flex:none;display:flex;gap:4px;margin-left:auto;justify-content:flex-end}
+  /* 復原和重做要並排；讓它們自己換行的話上面那條會變兩倍高 */
+  .pxtop #pxBar{flex-wrap:nowrap}
+  .pxtop .pxgrp{flex:none}
+  .pxtop .pxapply:not(.ghost){background:var(--gold)}
+  .pxtop .pxx{margin-left:4px;font-size:22px;color:var(--ink2);padding:0 6px}
+  /* 手機窄螢幕：上面這排多了「素材」會放不下、把 ✕ 擠到第二行，畫布就被吃掉一截——縮一點留白 */
+  @media (max-width:420px){
+    .pxtop{gap:3px;padding:6px 8px}
+    .pxtop .pxtabs{margin-left:2px;gap:2px}
+    .pxtop .pxtopacts{gap:2px}
+    .pxtop .btn.sm{padding-left:4px;padding-right:4px}
+    .pxtop .pxx{margin-left:0;padding:0 2px}
+    /* 有分頁（牆／屋頂、人物的幾個面）時標題就不顯示：亮起來的那個分頁已經說了在畫什麼 */
+    .pxtop.hastabs .pxttl{display:none}
+    /* 人物有四個分頁（正面／左側／右側／背面），分頁鈕再縮一點才擠得下 */
+    .pxtop .pxtabs .btn.sm{padding-left:3px;padding-right:3px;font-size:12px}
+  }
+
+  .pxbody{flex:1;min-height:0;display:flex;gap:8px;padding:8px}
+
+  /* ---- 左邊：工具 + 色環 ---- */
+  .pxside{flex:0 0 132px;display:flex;flex-direction:column;gap:8px;min-height:0;overflow:auto}
+  .pxtools{display:flex;flex-direction:column;gap:4px}
+  .pxtool{display:flex;align-items:center;gap:6px;padding:6px;border-radius:9px;
+    background:var(--card);border:2px solid var(--line);font-size:12px;font-weight:700;color:var(--ink)}
+  .pxtool.on{border-color:var(--accent);background:#F3E1E1;color:var(--accent)}
+  .pxtool .pxi{width:17px;height:17px}
+  .pxtool u{text-decoration:none}
+  /* 直線是套在筆／橡皮擦上的開關，方框↔套索是套在選取上的，所以跟工具分開排 */
+  .pxmodes{display:flex;flex-direction:column;gap:4px;margin-top:6px;
+    border-top:1px dashed var(--line);padding-top:6px}
+  .pxmode{display:flex;align-items:center;gap:4px;padding:5px 6px;border-radius:8px;
+    background:var(--paper2);border:2px solid var(--line);
+    font-size:11px;font-weight:700;color:var(--ink2);white-space:nowrap}
+  .pxmode .pxi{width:14px;height:14px}
+  .pxmode.on{border-color:var(--accent);background:#F3E1E1;color:var(--accent)}
+
+  /* 筆刷大小做成一塊看得見的面板，而且數字放大——
+     這是畫圖時最常改的東西，不該縮在角落 */
+  .pxctl{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;
+    background:var(--card);border:2px solid var(--line2);border-radius:8px;padding:6px}
+  .pxctl .pkstepv b{color:var(--accent)}
+  .pxpal{background:var(--card);border:2px solid var(--line);border-radius:10px;padding:6px}
+  .pxpal canvas{width:100%;max-width:132px;height:auto}
+  .pxsws{display:flex;flex-wrap:wrap;margin-top:4px}
+  .pxsw{width:20px;height:20px;border-radius:5px;margin:2px;border:2px solid var(--line2)}
+  /* 透明色票：畫棋盤格代表「沒有顏色」，選到的時候（＝橡皮擦工具開著）描金框 */
+  .pxswalpha{background-image:linear-gradient(45deg,#0002 25%,transparent 25%,transparent 75%,#0002 75%),
+    linear-gradient(45deg,#0002 25%,transparent 25%,transparent 75%,#0002 75%);
+    background-size:8px 8px;background-position:0 0,4px 4px;background-color:#fff}
+  .pxswalpha.on{border-color:var(--accent);box-shadow:0 0 0 2px #8C2F3F33}
+  .pxcur{display:flex;align-items:center;gap:6px;margin-top:6px}
+  .pxcur > span:first-child{width:24px;height:24px;border-radius:6px;border:2px solid var(--ink2);flex:none}
+  /* 色碼可以直接打字改 */
+  .pxhex{flex:1;min-width:0;width:100%;font-family:inherit;font-size:12px;padding:4px 5px;
+    border:2px solid var(--line2);border-radius:6px;background:var(--paper);color:var(--ink)}
+  .pxhex:focus{outline:none;border-color:var(--accent)}
+  .pxpick.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+
+  /* ---- 中間：畫布，剩下的空間全給它 ---- */
+  .pxcanvas{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+  .pxwrap{flex:1;min-height:0;overflow:auto;background:#D9C3BF;border:2px solid var(--line2);
+    border-radius:8px;padding:6px;display:flex}
+  /* margin:auto 讓圖在框裡置中；圖比框大時 margin 會自動歸零，
+     不會像 justify-content:center 那樣把左上角推到捲不到的地方 */
+  /* 畫布的邊界：透明的地方鋪淺色棋盤格、外面描一圈框，才看得出能畫的範圍到哪。
+     框用 box-shadow 畫——不佔版面，getBoundingClientRect 不變，點下去的格子不會偏掉（用 border 會偏） */
+  /* 畫圖工具的「素材」面板（25_pxassets）：蓋在編輯器上，樣子跟一般的 .sheet 一樣 */
+  .pxassets{position:absolute;inset:0;z-index:20;background:#40141F66;display:none;align-items:flex-end;justify-content:center}
+  .pxassets.on{display:flex}
+  .pxassets .sheet{max-height:80vh}
+  .pxwrap canvas{margin:auto;image-rendering:pixelated;touch-action:none;cursor:crosshair;
+    box-shadow:0 0 0 1px #7A4F55, 0 0 0 3px #FBF5F3;
+    background-color:#FDF8F7;
+    background-image:conic-gradient(#EFE1DE 25%, transparent 0 50%, #EFE1DE 0 75%, transparent 0);
+    background-size:12px 12px}
+  .pxhint{flex:0 0 auto;min-height:16px}
+  /* 畫布正下方那條：縮放、移動畫面、複製剪下貼上 */
+  .pxcanvasbar{flex:0 0 auto;display:flex;align-items:center;justify-content:center;
+    gap:6px;flex-wrap:wrap;background:var(--card);border:2px solid var(--line2);border-radius:8px;padding:4px 6px}
+
+  /* ---- 右邊：圖層 ---- */
+  .pxlayers{flex:0 0 168px;min-height:0;overflow:auto;background:var(--card);
+    border:2px solid var(--line2);border-radius:8px;padding:6px}
+
+  /* ---- 圖示 ----
+     不用 emoji（圖形在 17_paintkit 的 icons）。線稿吃 currentColor，
+     按鈕亮起來的時候會跟著一起變色。 */
+  .pxi{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;
+    stroke-width:1.5;stroke-linecap:square;stroke-linejoin:miter}
+  .btn .pxi{display:inline-block;vertical-align:-3px;margin-right:3px}
+  .btn u,.pxtool u,.pxmode u{text-decoration:none}
+  .pxicon{display:flex;align-items:center;padding:5px 7px}
+  /* 手掌開著＝現在拖曳不會畫圖，一定要看得出來 */
+  .pxpan.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .pxicon .pxi{margin:0}
+
+  /* ---- 浮出來的小視窗 ----
+     預覽在哪個寬度都是按鈕叫出來的；色環和「更多」只有手機才浮。 */
+  .pxpop{position:fixed;z-index:5;display:none;background:var(--card);
+    border:2px solid var(--line2);border-radius:10px;padding:8px;
+    box-shadow:0 6px 20px var(--shadow)}
+  .pxpop.on{display:block}
+  /* 色環和「更多」在電腦上是版面的一部分，不是浮層，不需要叉叉 */
+  .pxpopx{display:none;order:-2}   /* 比縮放那組的 order:-1 更前面，叉叉才會在最上面 */
+  .pxpophead{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+  .pxpophead .pxx{margin-left:auto;font-size:18px;color:var(--ink2);padding:0 4px}
+  .pxprevtabs{display:flex;gap:4px;flex-wrap:wrap}
+  /* 預覽一律 1:1，不縮；放不下就讓這個框自己捲 */
+  .pxprevbox{right:12px;bottom:56px;max-width:calc(100vw - 24px)}
+  .pxadjbox{right:12px;bottom:56px;width:270px;max-width:calc(100vw - 24px)}
+  /* 筆尖：一格一個示範筆畫，放大成像素看得清楚 */
+  .pxtipsbox{right:12px;bottom:56px;width:330px;max-width:calc(100vw - 24px)}
+  .pxtipgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+  .pxtip{display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 2px;
+    border:2px solid var(--line2);border-radius:6px;background:#D9C3BF;font-size:11px;color:var(--ink)}
+  .pxtip.on{border-color:var(--accent);box-shadow:0 0 0 2px #8C2F3F33}
+  .pxtip u{text-decoration:none;white-space:nowrap}
+  .pxtipcv{image-rendering:pixelated;display:block}
+  .pxtip .pxtipcv{width:40px;height:96px}
+  .pxtipbtn{display:inline-flex;align-items:center;gap:4px}
+  .pxtipbtn .pxtipcv{width:20px;height:20px;background:#D9C3BF;border-radius:3px}
+  .pxtipbtn u{text-decoration:none}
+  .pxadjrow{display:flex;align-items:center;gap:6px;font-size:12px;margin:5px 0;color:var(--ink2)}
+  .pxadjrow input{flex:1;min-width:0}
+  .pxadjrow b{min-width:34px;text-align:right;font-variant-numeric:tabular-nums;color:var(--ink)}
+  .pxprevwrap{overflow:auto;max-width:calc(100vw - 48px);max-height:52vh;
+    background:var(--paper2);border:1px solid var(--line);border-radius:6px;padding:4px}
+  .pxprevwrap canvas{display:block;margin:auto;image-rendering:pixelated}
+
+  /* ---- 電腦版：三欄 ----
+     左邊只放工具；筆刷和色環搬到右欄，跟圖層排成上下。
+     .pxside 設成 display:contents，裡面的三塊就直接變成 grid 的成員，
+     不用為了換位置去動 HTML 的巢狀結構（手機那邊還要靠這個巢狀）。
+
+     列高 minmax(0,1fr) / auto / minmax(0,auto)：
+     圖層吃掉剩下的高度，色環照自己的高度擺，
+     視窗不夠高時它可以被壓縮，再靠自己的捲軸捲。 */
+  @media (min-width:761px){
+    .pxbody{display:grid;gap:8px;
+      grid-template-columns:auto minmax(0,1fr) 190px;
+      grid-template-rows:minmax(90px,1fr) auto minmax(0,auto)}
+    .pxside{display:contents}
+    .pxtools{grid-column:1;grid-row:1/4;overflow-y:auto;overflow-x:hidden;
+      align-content:start;padding-right:2px}
+    .pxcanvas{grid-column:2;grid-row:1/4}
+    .pxlayers{grid-column:3;grid-row:1;flex:initial;min-height:0;overflow:auto}
+    /* 電腦版空間夠，筆刷那組放大好按、數字也放大 */
+    .pxctl{grid-column:3;grid-row:2}
+    .pxctl .pkstep{gap:6px}
+    .pxctl .pkstepv{min-width:40px;font-size:14px}
+    .pxctl .pkstepv b{font-size:16px}
+    .pxctl .btn.sm{padding:6px 11px;font-size:15px}
+    /* 色環最多吃掉視窗的 45%，剩下的留給圖層；
+       兩邊都塞不下的時候各自捲自己的 */
+    .pxpal{grid-column:3;grid-row:3;min-height:0;max-height:45vh;overflow:auto}
+  }
+
+  /* ---- 底下那條 ---- */
+  .pxbot{flex:0 0 auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+    padding:6px 12px 10px;background:var(--paper2);border-top:2px solid var(--line2)}
+  /* 上面那條和底下那條都用得到，不要綁在 .pxbot 底下——
+     綁著的話上面那條的 #pxBar 會是 display:inline，裡面的鈕像文字一樣換行 */
+  .pxgrp{display:flex;gap:4px;flex-wrap:wrap}
+  /* 分組：組內自己排，組跟組之間插一條短豎線，
+     不然十幾顆鈕連成一片，要找哪一顆很累 */
+  .pxg{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+  .pxsep{flex:none;width:2px;height:20px;border-radius:1px;background:var(--line);
+    margin:0 4px;align-self:center}
+  .pkstep{display:inline-flex;align-items:center;gap:4px}
+  /* 標籤不准被壓扁（壓到 0 寬只剩一條直線），塞不下就整組換行 */
+  .pkstep > .small{flex:none;white-space:nowrap}
+  .pxctl .pkstep{flex-wrap:wrap;justify-content:center}
+  .pkstepv{min-width:34px;text-align:center}
+  .pxbot .pxnote{flex:1 0 100%;margin-top:2px}
+  /* 電腦上不用浮層：把 .pxextra 攤平，裡面的東西直接變成這條的成員，
+     再把縮放那組 order 拉到最前面（手機上它會整個變成 ⋯ 的浮層）。 */
+  .pxbot .pxextra{display:contents}
+  /* 縮放那組和手掌鈕要排在最前面（攤平之後預設會落到選取那排後面） */
+  .pxbot .pxextra > .pxhead1{order:-1}
+  .pxcol,.pxmore{display:none}
+
+  @media (max-width:760px){
+    .pxbody{flex-direction:column;gap:6px;padding:6px}
+    /* 畫布排第一個而且吃掉剩下的高度；圖層搬到畫布下面
+       （本來擠在右邊那一欄，畫布被壓得很小） */
+    .pxcanvas{order:1;flex:1;min-height:0}
+    /* 圖層那塊分兩排：上排縮圖＋操作鈕，下排不透明度。
+       本來全部擠成一排，按鈕只有 20px，手指按不準。 */
+    .pxlayers{order:2;flex:0 0 auto;display:flex;flex-wrap:wrap;align-items:center;
+      gap:4px;overflow:hidden;padding:5px}
+    .pxside{order:3;flex:0 0 auto;flex-direction:row;align-items:center;gap:6px;
+      flex-wrap:wrap;overflow:visible}
+    /* 工具排 5 顆一列、模式另起一列，寬度固定住，
+       右邊剩下的那塊空白就拿來放色球／筆刷／⋯（本來在底下那條）。 */
+    /* 寬度抓「模式那排 5 顆」的寬度（工具只剩 4 顆，比它窄） */
+    .pxtools{flex:0 0 auto;max-width:194px;flex-direction:row;flex-wrap:wrap}
+    /* 右邊這塊要放得下「筆刷 ➖ 1px ➕」一整排，不然會折成兩行、白吃一排高度 */
+    .pxctl{flex:1;min-width:120px;padding:4px}
+    /* 色球和 ⋯ 併成一排、筆刷自己一排，跟左邊的工具列一樣兩排，看起來才齊 */
+    .pxctl .pkstep{order:1;flex:1 0 100%;justify-content:center}
+    .pxtool{padding:6px 5px;gap:0}
+    .pxtool .pxi{width:19px;height:19px}
+    .pxtool u{display:none}                /* 只留圖示，一排才塞得下 */
+    .pxmodes{flex:1 0 100%;flex-direction:row;flex-wrap:wrap;margin:4px 0 0;padding:4px 0 0;
+      border-top:1px dashed var(--line);border-left:none}
+    .pxmode{padding:6px 7px;gap:0}
+    .pxmode .pxi{width:16px;height:16px}
+    .pxmode u{display:none}                /* 同上，只留圖示 */
+    /* 縮放和筆刷的 ➖ ➕ 縮一點，底下那條才不會變成三行 */
+    .pkstep{gap:2px}
+    .pkstepv{min-width:26px}
+    .pxbot .btn.sm{padding:4px 7px}
+
+    /* 色環和「更多」在手機上太佔位置：收起來，點底下那顆色球／⋯ 才浮出來。
+       寬度要寫死，不能只靠 left/right —— 裡面的色票是一排 flex，
+       寬度算不出來的話就不會換行，會整排衝出畫面。 */
+    .pxpal,.pxbot .pxextra{position:fixed;left:8px;z-index:5;display:none;
+      bottom:calc(52px + env(safe-area-inset-bottom));
+      width:calc(100vw - 16px);background:var(--card);border:2px solid var(--line);
+      border-radius:10px;padding:8px;box-shadow:0 6px 20px var(--shadow)}
+    .pxprevbox,.pxadjbox,.pxtipsbox{left:8px;right:8px;width:auto;max-width:none;
+      bottom:calc(52px + env(safe-area-inset-bottom))}
+    .pxprevwrap{max-width:none;max-height:44vh}
+    /* 色環浮層排成：上排是色環＋色票，下排是色碼那一列。
+       色碼那列本來跟色環、色票擠在同一排，它裡面的輸入框是 flex:1，
+       會把寬度全吃走，色票就被擠成一直行、浮層高到爆出螢幕。 */
+    /* 浮出來的就要有叉叉可以關掉：自己一整列、靠右 */
+    .pxpal .pxpopx,.pxbot .pxextra .pxpopx{display:block;flex:1 0 100%;text-align:right;
+      margin:-4px -2px 0 0;line-height:1}
+    .pxpal .pxpopx .pxx,.pxbot .pxextra .pxpopx .pxx{font-size:20px;color:var(--ink2);padding:2px 6px}
+    .pxpal.on{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;
+      max-height:62vh;overflow:auto}
+    .pxpal canvas{flex:0 0 132px;width:132px;max-width:132px}
+    .pxpal .pxsws{flex:1;min-width:0;margin:0;align-content:flex-start}
+    .pxpal .pxcur{flex:1 0 100%;margin:0}
+    .pxbot .pxextra.on{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+    .pxcol,.pxmore{display:block;flex:none;width:30px;height:30px;border-radius:8px;padding:0;
+      background:var(--card);border:2px solid var(--line2)}
+    .pxmore{font-size:16px;font-weight:700;color:var(--ink2);line-height:1}
+    .pxcol i{display:block;width:100%;height:100%;border-radius:5px}
+    .pxtop{padding:6px 8px}
+    .pxtop .pxttl{font-size:14px}
+    /* 上面那條要排得下一行：標題＋分頁＋復原重做＋預覽＋套用＋✕。
+       復原/重做只留圖示，其他鈕縮一點。差幾 px 就會變成兩排、高一倍。 */
+    .pxtop #pxBar .btn u{display:none}
+    .pxtop #pxBar .btn .pxi{margin:0}
+    .pxtop #pxBar .btn{padding:5px 7px;display:flex;align-items:center}
+    .pxtop .btn.sm{padding:4px 6px;font-size:11px}
+    .pxtop .pxtabs{margin-left:2px}
+    .pxtop .pxx{font-size:19px;padding:0 4px}
+    .pxtop .pxsep{display:none}          /* 省下寬度，上面那條才排得下一行 */
+    .pxtop .pxtopacts{gap:3px}
+    /* 底下這條平常是空的——控制項都搬到工具列旁邊了。
+       留 1 公分以上（1cm ≈ 38px）的空白：按鈕貼著螢幕下緣手指按不準，
+       而且很容易一滑就觸發系統的返回／回首頁手勢。 */
+    .pxbot{gap:6px;padding:4px 8px calc(40px + env(safe-area-inset-bottom))}
+    /* 沒選東西時這排不佔高度，把空間讓給畫布 */
+    #pxSelBar{display:none}
+    #pxSelBar.has{display:flex}
+    .pxbot .pxnote{display:none}
+
+    /* flex-basis 要給實際寬度：給 0（flex:1 的預設）的話，
+       不透明度那一列會跟著擠進第一行，卡片就被壓成一條細線。 */
+    .pxlayers #pkLayers{order:1;flex:1 1 60%;min-width:0;display:flex;gap:5px;overflow-x:auto}
+    .pxlayers .pkhead{order:2;flex:0 0 auto;margin:0}
+    .pxlayers .pkhead b{display:none}          /* 「圖層」兩個字省掉，位置讓給按鈕 */
+    /* 五顆（＋ 複製 併下 刪 蒙版）排成 3x2，排 2x2 的話會變三排、吃掉畫布高度 */
+    /* 八顆（＋ 複製 併下 改名 刪 蒙版 剪裁 鎖）排成 4x2；
+       排 3 欄的話會變三排、吃掉畫布高度 */
+    .pxlayers .pkhead .pkacts{margin:0;display:grid;grid-template-columns:repeat(4,1fr);gap:3px}
+    .pxlayers .pkhead .pkacts button{width:27px;height:26px;display:flex;
+      align-items:center;justify-content:center}
+    .pxlayers .pkhead .pkacts .pxi{width:15px;height:15px}
+    /* 不透明度和模式並排在最後一列（模式沒給 order 的話會跑到最前面去） */
+    .pxlayers .pkopa{order:3;flex:1 1 56%;flex-direction:row;align-items:center;
+      gap:5px;margin:2px 0 0;font-size:10px}
+    .pxlayers .pkblend{order:4;flex:1 1 38%;gap:4px;margin:2px 0 0;font-size:10px}
+    .pxlayers .pkblend select{padding:2px 3px;font-size:10px}
+    .pxlayers .pklay{flex:0 0 50px;width:50px;flex-direction:column;gap:1px;margin:0;padding:3px}
+    .pxlayers .pklay .pkthumb{width:32px;height:32px;flex:0 0 32px}
+    .pxlayers .pklay .pkeye{width:auto;height:16px;display:flex;align-items:center;justify-content:center}
+    .pxlayers .pklay .pkeye .pxi{width:14px;height:14px}
+    .pxlayers .pklay .pknm{flex:none;width:100%;text-align:center;font-size:9px}
+    .pxlayers .pklay .pknm i{display:none}     /* 百分比下面那排滑桿已經寫了，不用再說一次 */
+    .pxlayers .pklay .pkmv{flex-direction:row;gap:3px}
+    .pxlayers .pklay .pkmv button{width:20px;height:15px}
+    .pxlayers .pkopa input{width:100%;min-width:0}
+  }
+
+  /* 更窄的手機（360 那一類）：工具鈕再縮一點，
+     右邊那塊控制項才擠得進同一排，不然會被推到第三排去吃畫布的高度。 */
+  @media (max-width:380px){
+    .pxtools{max-width:174px}
+    .pxtool{padding:5px 4px}
+    .pxtool .pxi{width:17px;height:17px}
+    .pxmode{padding:5px 5px}
+    .pxmode .pxi{width:15px;height:15px}
+    .pxctl{min-width:100px}
+  }
+
+  /* ---------- 圖層列（PaintKit.layers 產的，電腦/手機共用） ---------- */
+  .pkhead{font-size:12px;font-weight:700;color:var(--ink2);display:flex;align-items:center;
+    flex-wrap:wrap;gap:4px;margin-bottom:4px}
+  .pkhead b{white-space:nowrap}   /* 塞不下時整排鈕換行，不要把「圖層」壓成直的 */
+  .pkhead .pkacts{margin-left:auto;display:flex;gap:2px}
+  .pkhead .pkacts button{width:22px;height:21px;border-radius:6px;background:var(--paper2);
+    border:1px solid var(--line2);font-size:11px;padding:0}
+  .pklay{display:flex;align-items:center;gap:3px;padding:2px;border:2px solid transparent;
+    border-radius:8px;margin-bottom:3px;background:var(--paper)}
+  .pklay.on{border-color:var(--accent);background:#F3E1E1}
+  /* 蒙版 / 剪裁 / 上鎖：那排操作鈕各一顆，開著的層在卡片上點一個小記號 */
+  .pkflag.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .pkdot{width:6px;height:6px;flex:none;border-radius:50%}
+  .pkmaskdot{border-radius:2px;border:1px solid var(--ink2);
+    background:linear-gradient(135deg,#fff 50%,var(--ink2) 50%)}
+  .pkmaskdot.on{border-color:var(--accent);box-shadow:0 0 0 2px #8C2F3F33}
+  .pkclipdot{background:var(--accent)}
+  .pklockdot{background:var(--danger)}
+  .pklay .pkeye{width:18px;font-size:11px;padding:0}
+  .pklay .pkthumb{width:28px;height:28px;flex:0 0 28px;image-rendering:pixelated;
+    background:#fff;border:1px solid var(--line);border-radius:4px}
+  .pklay .pknm{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:3px;
+    font-size:11px;font-weight:700}
+  .pklay .pknmtx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pklay .pknm i{flex:1 0 100%;font-style:normal;font-weight:400;font-size:9px;color:var(--ink2)}
+  /* 改名字的小鉛筆，每一層的名字後面都有一顆 */
+  .pklay .pkedit{width:16px;height:16px;flex:none;display:flex;align-items:center;
+    justify-content:center;border-radius:4px;background:var(--paper2);
+    border:1px solid var(--line2);color:var(--ink2);padding:0}
+  .pklay .pkedit .pxi{width:10px;height:10px}
+  .pklay .pkmv{display:flex;flex-direction:column;gap:1px}
+  .pklay .pkmv button{width:17px;height:13px;font-size:7px;background:var(--paper2);
+    border:1px solid var(--line2);border-radius:3px;line-height:1;padding:0}
+  .pkopa{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--ink2);margin-top:5px}
+  .pkopa input{flex:1;min-width:0}
+  /* 混合模式：接在不透明度下面 */
+  .pkblend{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--ink2);margin-top:5px}
+  .pkblend select{flex:1;min-width:0;font-family:inherit;font-size:11px;padding:3px 4px;
+    border:2px solid var(--line2);border-radius:6px;background:var(--paper);color:var(--ink)}
+  .small{font-size:12px;color:var(--ink2)}
+  .row{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px dashed var(--line)}
+  .row:last-child{border-bottom:none}
+  .row .e{font-size:22px;width:32px;text-align:center}
+  .row .info{flex:1;min-width:0}
+  .row .info .n{font-weight:700;font-size:14px}
+  .row .info .d{font-size:12px;color:var(--ink2)}
+  .btn{background:var(--accent);color:#fff;border-radius:10px;padding:7px 12px;font-size:14px;font-weight:700;box-shadow:0 2px 0 #00000018;white-space:nowrap}
+  .btn:active{transform:translateY(1px);box-shadow:none}
+  .btn.sm{padding:5px 9px;font-size:13px}
+  .btn.green{background:var(--accent2)} .btn.gold{background:var(--gold)}
+  .btn.ghost{background:var(--paper2);color:var(--ink);border:1px solid var(--line2)}
+  .btn.dis{background:var(--line2);color:#fff8;pointer-events:none}
+  .hr{height:1px;background:var(--line);margin:9px 0}
+  .empty-note{text-align:center;color:var(--ink2);font-size:13px;padding:14px}
+  #toast{position:fixed;bottom:130px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--paper);
+    padding:9px 16px;border-radius:22px;font-size:14px;z-index:100;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90%;text-align:center}
