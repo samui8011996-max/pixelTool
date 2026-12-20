@@ -92,6 +92,10 @@ const PSD = {
               r.nm = s.replace(/\0+$/, '');
             } else if (key === 'lsct' || key === 'lsdk') {
               r.sect = U32();
+            } else if (key === 'iOpa') {
+              /* 「填滿不透明度」：這裡沒有分開的填滿，直接乘進圖層不透明度。
+                 沒有圖層樣式的時候兩個效果一樣（例如發光層填滿 18%）。 */
+              r.o *= U8() / 255;
             }
             p = st + len;
           }
