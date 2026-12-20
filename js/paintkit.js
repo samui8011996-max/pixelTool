@@ -120,7 +120,8 @@ const PaintKit = {
 
     /* 換倍率：定錨點對到圖上的哪一個 px，縮完還要停在同一個地方 */
     nav.zoomTo = (z, ax, ay) => {
-      z = Math.max(min, Math.min(maxOf(), Math.round(z) || min));
+      z = o.snap ? o.snap(Math.max(min, Math.min(maxOf(), z || min)), maxOf())
+                 : Math.max(min, Math.min(maxOf(), Math.round(z) || min));
       const z0 = o.getZoom();
       if (z === z0) return z0;
       const wr = wrap.getBoundingClientRect(), cr = cvs.getBoundingClientRect();
@@ -172,7 +173,8 @@ const PaintKit = {
         const d = spread();
         if (d > 8) {
           const m = mid();
-          if (Math.round(pinch.z * d / pinch.d) !== o.getZoom()) { nav.zoomTo(pinch.z * d / pinch.d, m.x, m.y); rebase(); }
+          const want = pinch.z * d / pinch.d;
+          if ((o.snap ? o.snap(want, maxOf()) : Math.round(want)) !== o.getZoom()) { nav.zoomTo(pinch.z * d / pinch.d, m.x, m.y); rebase(); }
         }
       }
       const m = mid();
@@ -199,7 +201,8 @@ const PaintKit = {
     cvs.addEventListener('wheel', e => {
       if (!e.ctrlKey) return;
       e.preventDefault();
-      nav.zoomTo(o.getZoom() + (e.deltaY < 0 ? 1 : -1), e.clientX, e.clientY);
+      const d = e.deltaY < 0 ? 1 : -1;
+      nav.zoomTo(o.step ? o.step(o.getZoom(), d, maxOf()) : o.getZoom() + d, e.clientX, e.clientY);
     }, { passive: false });
 
     return nav;

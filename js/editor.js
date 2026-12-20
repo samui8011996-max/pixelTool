@@ -20,10 +20,22 @@
 /* 圖層混合模式。值直接餵給 canvas 的 globalCompositeOperation，
    所以不用自己算混色。發光用 lighter（加法），暗的地方不會變更暗。 */
 const PX_BLENDS = [
-  ['normal',   '正常'],
-  ['multiply', '色彩增值'],
-  ['overlay',  '覆蓋'],
-  ['lighter',  '發光'],
+  ['normal',      '正常'],
+  ['multiply',    '色彩增值'],
+  ['color-burn',  '加深顏色'],
+  ['darken',      '變暗'],
+  ['screen',      '濾色'],
+  ['color-dodge', '加亮顏色（發光）'],
+  ['lighter',     '相加（線性加亮）'],
+  ['lighten',     '變亮'],
+  ['overlay',     '覆蓋'],
+  ['soft-light',  '柔光'],
+  ['hard-light',  '實光'],
+  ['difference',  '差異化'],
+  ['hue',         '色相'],
+  ['saturation',  '飽和度'],
+  ['color',       '顏色'],
+  ['luminosity',  '明度'],
 ];
 
 const PX_ZOOM_MAX = 64;
@@ -34,6 +46,22 @@ function pxZoomMax(w, h) {
   return Math.max(1, Math.min(PX_ZOOM_MAX,
     Math.floor(Math.sqrt(PX_CANVAS_AREA / (w * h))), Math.floor(PX_CANVAS_SIDE / Math.max(w, h))));
 }
+/* 縮放級距：小於 1 是縮小看全貌（大畫布用），大於 1 越後面跳得越大。
+   畫布內部一律照「整數倍」畫（pxZoomBack），顯示大小再用 CSS 縮到這個倍率，
+   所以 0.25、1.5 這種倍率也能用，點到哪一格照樣準。 */
+const PX_ZOOMS = [0.125, 0.167, 0.25, 0.333, 0.5, 0.667, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48, 64];
+function pxZoomSnap(z, max) {
+  let best = PX_ZOOMS[0];
+  for (const v of PX_ZOOMS) if (v <= max + 1e-9 && Math.abs(Math.log(v / z)) < Math.abs(Math.log(best / z))) best = v;
+  return best;
+}
+function pxZoomStep(z, d, max) {
+  const ok = PX_ZOOMS.filter(v => v <= max + 1e-9);
+  let i = ok.findIndex(v => Math.abs(v - z) < 1e-6);
+  if (i < 0) i = ok.findIndex(v => v > z) - (d > 0 ? 1 : 0);
+  return ok[Math.max(0, Math.min(ok.length - 1, i + d))];
+}
+const pxZoomLabel = z => (z >= 1 ? String(z) : '1/' + Math.round(1 / z));
 const PX_BRUSH_MIN = 1, PX_BRUSH_MAX = 64;
 
 /* ---------- 筆尖（像素筆刷集） ----------
@@ -212,6 +240,20 @@ const PixEd = {
   },
   /* src 疊到 dst 上（source-over），src 的 alpha 再乘一個整層的不透明度 */
   mergeLayer(dst, src, opacity) {
+    /* 有混合模式（濾色、色彩增值…）的層：交給 canvas 照那個模式疊，合併完看起來才不會變 */
+    if (src.blend && src.blend !== 'normal' && PX_BLENDS.some(x => x[0] === src.blend)) {
+      const w = dst.px.width, h = dst.px.height;
+      const a = document.createElement('canvas'); a.width = w; a.height = h;
+      const b = document.createElement('canvas'); b.width = w; b.height = h;
+      const ga = a.getContext('2d', { willReadFrequently: true });
+      ga.putImageData(dst.px, 0, 0);
+      b.getContext('2d').putImageData(src.px, 0, 0);
+      ga.globalAlpha = opacity == null ? 1 : opacity;
+      ga.globalCompositeOperation = src.blend;
+      ga.drawImage(b, 0, 0);
+      dst.px = ga.getImageData(0, 0, w, h);
+      return;
+    }
     const d = dst.px.data, s = src.px.data, k = opacity == null ? 1 : opacity;
     for (let i = 0; i < d.length; i += 4) {
       const sa = (s[i + 3] / 255) * k;
@@ -1016,7 +1058,10 @@ const PixEd = {
     return opening;
   },
   _popupShut(id) { if (id === 'pxAdj') this.adjClose(); },
-  zoomBy(d) { if (this._nav) this._nav.zoomTo(this.zoom + d); },
+  zoomBy(d) {
+    if (!this._nav || !this.doc) return;
+    this._nav.zoomTo(pxZoomStep(this.zoom || 1, d, PX_ZOOM_MAX));
+  },
   brushBy(d) {
     this.brush = Math.max(PX_BRUSH_MIN, Math.min(PX_BRUSH_MAX, this.brush + d));
     const el = document.getElementById('pxBrushLab');
@@ -1088,17 +1133,21 @@ const PixEd = {
     const pad = 12;
     const aw = wrap && wrap.clientWidth > 80 ? wrap.clientWidth - pad : Math.max(240, window.innerWidth - 140);
     const ah = wrap && wrap.clientHeight > 80 ? wrap.clientHeight - pad : Math.max(200, window.innerHeight - 300);
-    const z = Math.floor(Math.min(aw / this.doc.w, ah / this.doc.h));
-    return Math.max(1, Math.min(pxZoomMax(this.doc.w, this.doc.h), z));
+    /* 塞得下的最大一級（大畫布會自動縮小到看得到全貌） */
+    const fit = Math.min(aw / this.doc.w, ah / this.doc.h), max = PX_ZOOM_MAX;
+    const ok = PX_ZOOMS.filter(v => v <= fit + 1e-9 && v <= max);
+    return ok.length ? ok[ok.length - 1] : PX_ZOOMS[0];
   },
   resize(z) {
     const cvs = document.getElementById('pxCv'); if (!cvs) return;
     this.zoom = z;
-    const W = this.doc.w * z, H = this.doc.h * z;
-    cvs.width = W; cvs.height = H;
-    cvs.style.width = W + 'px'; cvs.style.height = H + 'px';
+    /* 內部：整數倍，而且不超過 iPad 的 canvas 面積上限（縮小時就是 1 倍原尺寸）；
+       顯示：CSS 縮放到 z 倍——大圖放很大時，超過上限的部分交給 CSS 放大，像素照樣是方的 */
+    const zb = this._zb = Math.max(1, Math.min(pxZoomMax(this.doc.w, this.doc.h), Math.ceil(z - 1e-9)));
+    cvs.width = this.doc.w * zb; cvs.height = this.doc.h * zb;
+    cvs.style.width = Math.round(this.doc.w * z) + 'px'; cvs.style.height = Math.round(this.doc.h * z) + 'px';
     const lab = document.getElementById('pxZoomLab');
-    if (lab) lab.textContent = z;
+    if (lab) lab.textContent = pxZoomLabel(z);
     this.draw();
   },
 
@@ -1214,7 +1263,7 @@ const PixEd = {
                電腦跟手機都放這裡，同一份，不會兩邊各一顆。 -->
           <div class="pxcanvasbar">
             <span class="pxg">
-              ${PaintKit.stepper(PaintKit.icon('zoom'), 'PixEd.zoomBy', this.zoom || 1, '×', 'pxZoomLab')}
+              ${PaintKit.stepper(PaintKit.icon('zoom'), 'PixEd.zoomBy', pxZoomLabel(this.zoom || 1), '×', 'pxZoomLab')}
               <button class="btn ghost sm pxicon pxpan${this.pan ? ' on' : ''}" id="pxPan"
                 onclick="PixEd.togglePan()" title="移動畫面">${PaintKit.icon('hand')}</button>
             </span>
@@ -1229,6 +1278,9 @@ const PixEd = {
         </div>
 
         <div class="pxlayers" id="pxLy"></div>
+        <!-- 拖曳把手（只有寬版面看得到）：右欄寬度、色環高度 -->
+        <div class="pxgrip pxgripw" id="pxGripW" title="左右拖：右邊這欄變寬變窄"></div>
+        <div class="pxgrip pxgriph" id="pxGripH" title="上下拖：色環和圖層各佔多高"></div>
       </div>
 
       <!-- 成品預覽：畫布放大好幾倍在畫，很容易畫出一張「放大才好看」的圖。
@@ -1306,6 +1358,35 @@ const PixEd = {
     this.refreshApply();
     this.refreshBar();
     this.drawTipPreviews();
+    this.bindGrips();
+  },
+
+  /* 右欄可以拖：寬度（--pxSideW）、色環那塊的高度（--pxPalH）。記在這台裝置上。 */
+  bindGrips() {
+    const el = document.getElementById('pixed'); if (!el) return;
+    const KEY = 'pixel_studio_panel';
+    let st = {}; try { st = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) {}
+    const apply = () => {
+      if (st.w) el.style.setProperty('--pxSideW', st.w + 'px');
+      if (st.h) el.style.setProperty('--pxPalH', st.h + 'px');
+    };
+    apply();
+    const drag = (id, fn) => {
+      const g = document.getElementById(id); if (!g) return;
+      g.addEventListener('pointerdown', e => {
+        e.preventDefault(); try { g.setPointerCapture(e.pointerId); } catch (err) {} g.classList.add('on');
+        const x0 = e.clientX, y0 = e.clientY, w0 = document.getElementById('pxLy').offsetWidth,
+          h0 = document.getElementById('pxPal').offsetHeight;
+        const mv = ev => { fn(ev.clientX - x0, ev.clientY - y0, w0, h0); apply(); };
+        const up = () => {
+          g.classList.remove('on'); g.removeEventListener('pointermove', mv); g.removeEventListener('pointerup', up);
+          try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {}
+        };
+        g.addEventListener('pointermove', mv); g.addEventListener('pointerup', up);
+      });
+    };
+    drag('pxGripW', (dx, dy, w0) => { st.w = Math.max(150, Math.min(Math.round(window.innerWidth * .5), w0 - dx)); });
+    drag('pxGripH', (dx, dy, w0, h0) => { st.h = Math.max(60, Math.min(Math.round(window.innerHeight - 220), h0 - dy)); });
   },
 
   /* 工具列、模式鈕、提示：換工具時只重畫這一塊 */
@@ -1456,7 +1537,7 @@ const PixEd = {
     const cvs = document.getElementById('pxCv'); if (!cvs || !this.doc) return;
     const d = this.doc, a = d.list();
     if (!a || !a.length) return;
-    const z = this.zoom;
+    const z = this._zb || 1;                 // 內部畫的倍率（整數）
     const g = cvs.getContext('2d');
     g.clearRect(0, 0, cvs.width, cvs.height);
     g.imageSmoothingEnabled = false;
@@ -1550,7 +1631,9 @@ const PixEd = {
        要先掛它、再掛下面畫圖用的事件，順序對了 nav.busy 才讀得到。 */
     const nav = this._nav = PaintKit.nav({
       cvs, wrap,
-      min: 1, max: () => (this.doc ? pxZoomMax(this.doc.w, this.doc.h) : PX_ZOOM_MAX),
+      min: PX_ZOOMS[0], max: () => PX_ZOOM_MAX,   // 顯示倍率不受 iPad 面積上限限制（內部畫的倍率才受，見 resize）
+      snap: (z, max) => pxZoomSnap(z, max),
+      step: (z, d, max) => pxZoomStep(z, d, max),
       onTap: n => {                 // iPad：兩指點一下復原、三指點一下重做
         if (!this.doc) return;
         const h = this.hist();

@@ -191,9 +191,10 @@
      列高 minmax(0,1fr) / auto / minmax(0,auto)：
      圖層吃掉剩下的高度，色環照自己的高度擺，
      視窗不夠高時它可以被壓縮，再靠自己的捲軸捲。 */
+  .pxgrip{display:none}   /* 手機（窄版面）不用把手；寬版面在下面打開 */
   @media (min-width:761px){
     .pxbody{display:grid;gap:8px;
-      grid-template-columns:auto minmax(0,1fr) 190px;
+      grid-template-columns:auto minmax(0,1fr) var(--pxSideW,190px);
       grid-template-rows:minmax(90px,1fr) auto minmax(0,auto)}
     .pxside{display:contents}
     .pxtools{grid-column:1;grid-row:1/4;overflow-y:auto;overflow-x:hidden;
@@ -208,7 +209,13 @@
     .pxctl .btn.sm{padding:6px 11px;font-size:15px}
     /* 色環最多吃掉視窗的 45%，剩下的留給圖層；
        兩邊都塞不下的時候各自捲自己的 */
-    .pxpal{grid-column:3;grid-row:3;min-height:0;max-height:45vh;overflow:auto}
+    .pxpal{grid-column:3;grid-row:3;min-height:0;max-height:var(--pxPalH,45vh);height:var(--pxPalH,auto);overflow:auto}
+    /* 拖曳把手：疊在格子邊上，滑過去變色 */
+    .pxgrip{display:block;position:relative;z-index:3;touch-action:none;border-radius:4px}
+    .pxgripw{grid-column:3;grid-row:1/4;justify-self:start;width:10px;margin-left:-9px;cursor:ew-resize}
+    .pxgriph{grid-column:3;grid-row:3;align-self:start;height:10px;margin-top:-9px;cursor:ns-resize}
+    .pxgrip:hover,.pxgrip.on{background:var(--line2)}
+    .pxgriph::after{content:"";position:absolute;left:50%;top:3px;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:var(--line2)}
   }
 
   /* ---- 底下那條 ---- */

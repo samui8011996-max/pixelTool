@@ -16,8 +16,11 @@
    ========================================================================== */
 
 const PSD = {
-  /* Photoshop 的混合模式代碼 → 這個編輯器有的四種。其他的一律退回「正常」。 */
-  BLEND: { 'norm': 'normal', 'pass': 'normal', 'mul ': 'multiply', 'over': 'overlay', 'lddg': 'lighter' },
+  /* Photoshop 的混合模式代碼 → 這個編輯器的混合模式（canvas 支援的那些）。其他的一律退回「正常」。 */
+  BLEND: { 'norm': 'normal', 'pass': 'normal', 'mul ': 'multiply', 'idiv': 'color-burn', 'dark': 'darken',
+    'scrn': 'screen', 'div ': 'color-dodge', 'lddg': 'lighter', 'lite': 'lighten', 'over': 'overlay',
+    'sLit': 'soft-light', 'hLit': 'hard-light', 'diff': 'difference',
+    'hue ': 'hue', 'sat ': 'saturation', 'colr': 'color', 'lum ': 'luminosity' },
   /* PSB 裡這幾種附加資訊的長度是 8 bytes，其他照樣 4 bytes */
   LONG_KEYS: ['LMsk', 'Lr16', 'Lr32', 'Layr', 'Mt16', 'Mt32', 'Mtrn', 'Alph', 'FMsk', 'lnk2', 'FEid', 'FXid', 'PxSD'],
 
@@ -250,7 +253,7 @@ const PSD = {
      每層只存「有畫到的範圍」，色版用 RLE 壓縮；最後附一張合併影像給不讀圖層的軟體看。
      layers：底層在前（跟編輯器的順序一樣）；flat：合併好的 canvas。
      ========================================================================== */
-  BLEND_OUT: { normal: 'norm', multiply: 'mul ', overlay: 'over', lighter: 'lddg' },
+  get BLEND_OUT() { const o = {}; for (const k in PSD.BLEND) if (k !== 'pass') o[PSD.BLEND[k]] = k; return o; },
 
   write(layers, W, H, flat) {
     const parts = [];                     // 一段一段的 Uint8Array，最後接起來
