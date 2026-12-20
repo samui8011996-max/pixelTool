@@ -209,6 +209,13 @@ const PixEd = {
 
   /* 把一層放進離屏 canvas，蒙版和剪裁都在這裡乘進 alpha。
      兩個都沒開就直接貼，省一輪逐格運算。 */
+  /* 剪裁到哪一層：跟 Photoshop 一樣，連續好幾層都開剪裁的話，
+     全部剪裁到它們底下第一個「沒開剪裁」的那層，不是一層剪一層。 */
+  clipBase(arr, i) {
+    let j = i - 1;
+    while (j > 0 && arr[j] && arr[j].clip) j--;
+    return j >= 0 ? arr[j] : null;
+  },
   putLayer(g, L, w, h, below) {
     const clip = L.clip && below ? below.px.data : null;
     if (!L.mask && !clip) { g.putImageData(L.px, 0, 0); return; }
@@ -288,7 +295,7 @@ const PixEd = {
       const L = arr[i];
       if (!L.v || L.o <= 0) continue;
       sg.clearRect(0, 0, w, h);
-      this.putLayer(sg, L, w, h, arr[i - 1]);
+      this.putLayer(sg, L, w, h, this.clipBase(arr, i));
       g.globalAlpha = L.o;
       g.globalCompositeOperation = this.blendOf(L);
       g.drawImage(s, 0, 0);
@@ -1569,7 +1576,7 @@ const PixEd = {
         const L = arr[i];
         if (!L.v || L.o <= 0) continue;
         sg.clearRect(0, 0, d.w, d.h);
-        this.putLayer(sg, L, d.w, d.h, arr[i - 1]);
+        this.putLayer(sg, L, d.w, d.h, this.clipBase(arr, i));
         g.globalAlpha = L.o;
         g.globalCompositeOperation = this.blendOf(L);
         g.drawImage(s, 0, 0);
@@ -1640,11 +1647,11 @@ const PixEd = {
         g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
       }
       if (sc.above) g.drawImage(sc.above, 0, 0, d.w, d.h, 0, 0, cvs.width, cvs.height);
-      else for (let i = 0; i < sc.aboveList.length; i++) {
+      else for (let i = 0, ab = [sc.L].concat(sc.aboveList); i < sc.aboveList.length; i++) {
         const L = sc.aboveList[i];
         if (!L.v || L.o <= 0) continue;
         sg.clearRect(0, 0, d.w, d.h);
-        this.putLayer(sg, L, d.w, d.h, i ? sc.aboveList[i - 1] : sc.L);
+        this.putLayer(sg, L, d.w, d.h, this.clipBase(ab, i + 1));
         g.globalAlpha = L.o; g.globalCompositeOperation = this.blendOf(L);
         g.drawImage(s, 0, 0, d.w, d.h, 0, 0, cvs.width, cvs.height);
       }
@@ -1653,7 +1660,7 @@ const PixEd = {
         const L = a[i];
         if (!L.v || L.o <= 0) continue;
         sg.clearRect(0, 0, d.w, d.h);
-        this.putLayer(sg, L, d.w, d.h, a[i - 1]);
+        this.putLayer(sg, L, d.w, d.h, this.clipBase(a, i));
         g.globalAlpha = L.o;
         g.globalCompositeOperation = this.blendOf(L);
         g.drawImage(s, 0, 0, d.w, d.h, 0, 0, cvs.width, cvs.height);
