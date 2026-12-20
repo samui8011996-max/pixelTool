@@ -18,6 +18,7 @@
 - 兩指點一下＝復原，三指點一下＝重做
 - Safari 分享 →「加入主畫面」就是全螢幕 App，離線也能開
 
-## 部署（Cloudflare Pages）
-整個資料夾推到 GitHub，Pages 連這個 repo，Build command 留空、Output directory `/`。
+## 部署（Cloudflare Workers）
+推到 GitHub 的 main 就會自動部署（Workers 專案 pixeltool 連這個 repo，部署指令 `npx wrangler deploy`）。
+設定在 `wrangler.jsonc`：整個資料夾當靜態網站；`.assetsignore` 列出不上傳的檔案。
 改了檔案記得把 `sw.js` 的 `V` 加一。

@@ -1,0 +1,8 @@
+// Cloudflare Workers 靜態網站設定：整個資料夾就是網站，不用建置
+{
+  "name": "pixeltool",
+  "compatibility_date": "2025-06-01",
+  "assets": {
+    "directory": "."
+  }
+}
