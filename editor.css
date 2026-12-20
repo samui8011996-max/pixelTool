@@ -216,12 +216,19 @@
   @media (min-width:761px){
     .pxbody{display:grid;gap:8px;
       grid-template-columns:auto minmax(0,1fr) var(--pxSideW,190px);
-      grid-template-rows:minmax(90px,1fr) auto minmax(0,auto)}
+      grid-template-rows:minmax(max(200px,40vh),1fr) auto minmax(0,auto)}   /* 圖層那格至少 4 成螢幕高，列表看得到三層左右 */
     .pxside{display:contents}
     .pxtools{grid-column:1;grid-row:1/4;overflow-y:auto;overflow-x:hidden;
       align-content:start;padding-right:2px}
     .pxcanvas{grid-column:2;grid-row:1/4}
-    .pxlayers{grid-column:3;grid-row:1;flex:initial;min-height:0;overflow:auto}
+    /* 圖層面板：上面那排鈕（新增、複製、合併…）和下面的不透明度／模式固定不動，
+       只有中間的圖層列表會捲——圖層一多，不用捲上去才按得到新增 */
+    .pxlayers{grid-column:3;grid-row:1;flex:initial;min-height:0;overflow:hidden;
+      display:flex;flex-direction:column}
+    .pxlayers .pkhead,.pxlayers .pkopa,.pxlayers .pkblend{flex:none}
+    .pxlayers .pkhead{flex-wrap:wrap;row-gap:4px}
+    .pxlayers .pkhead .pkacts{flex-wrap:wrap;justify-content:flex-end}
+    .pxlayers #pkLayers{flex:1 1 auto;min-height:44px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
     /* 電腦版空間夠，筆刷那組放大好按、數字也放大 */
     .pxctl{grid-column:3;grid-row:2}
     .pxctl .pkstep{gap:6px}
@@ -230,7 +237,7 @@
     .pxctl .btn.sm{padding:6px 11px;font-size:15px}
     /* 色環最多吃掉視窗的 45%，剩下的留給圖層；
        兩邊都塞不下的時候各自捲自己的 */
-    .pxpal{grid-column:3;grid-row:3;min-height:0;max-height:var(--pxPalH,45vh);height:var(--pxPalH,auto);overflow:auto}
+    .pxpal{grid-column:3;grid-row:3;min-height:0;max-height:var(--pxPalH,40vh);height:var(--pxPalH,auto);overflow:auto}
     /* 拖曳把手：疊在格子邊上，滑過去變色 */
     .pxgrip{display:block;position:relative;z-index:3;touch-action:none;border-radius:4px}
     .pxgripw{grid-column:3;grid-row:1/4;justify-self:start;width:10px;margin-left:-9px;cursor:ew-resize}
@@ -356,6 +363,8 @@
        不透明度那一列會跟著擠進第一行，卡片就被壓成一條細線。 */
     .pxlayers #pkLayers{order:1;flex:1 1 60%;min-width:0;display:flex;gap:5px;overflow-x:auto}
     .pxlayers .pkhead{order:2;flex:0 0 auto;margin:0}
+    .pxlayers .pkswipe{display:none}           /* 手機上圖層是橫排的，不做左滑 */
+    .pxlayers .pklay{touch-action:auto}        /* 橫排要能左右捲 */
     .pxlayers .pkhead b{display:none}          /* 「圖層」兩個字省掉，位置讓給按鈕 */
     /* 五顆（＋ 複製 併下 刪 蒙版）排成 3x2，排 2x2 的話會變三排、吃掉畫布高度 */
     /* 八顆（＋ 複製 併下 改名 刪 蒙版 剪裁 鎖）排成 4x2；
@@ -401,6 +410,16 @@
   .pklay{display:flex;align-items:center;gap:3px;padding:2px;border:2px solid transparent;
     border-radius:8px;margin-bottom:3px;background:var(--paper)}
   .pklay.on{border-color:var(--accent);background:#F3E1E1}
+  /* 左滑露出來的鈕：平常藏在卡片右邊外面，.pkopen 滑進來；拖曳中跟著手指（--sw） */
+  .pklay{position:relative;overflow:hidden;touch-action:pan-y}
+  .pkswipe{position:absolute;top:0;right:0;bottom:0;display:flex;z-index:2;
+    transform:translateX(100%);transition:transform .18s ease}
+  .pklay.pkopen .pkswipe{transform:translateX(0)}
+  .pklay.pkdrag .pkswipe{transition:none;transform:translateX(var(--sw,100%))}
+  .pkswipe button{border:0;margin:0;padding:0 9px;font-family:inherit;font-size:12px;color:#fff;cursor:pointer}
+  .pkswipe .pkswlock{background:var(--muted,#B98983)}
+  .pkswipe .pkswdup{background:#9A6A6E}
+  .pkswipe .pkswdel{background:#8C2F3F}
   /* 蒙版 / 剪裁 / 上鎖：那排操作鈕各一顆，開著的層在卡片上點一個小記號 */
   .pkflag.on{background:var(--accent);border-color:var(--accent);color:#fff}
   .pkdot{width:6px;height:6px;flex:none;border-radius:50%}

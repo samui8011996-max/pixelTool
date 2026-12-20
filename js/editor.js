@@ -629,6 +629,7 @@ const PixEd = {
         blends: PX_BLENDS,
         max: () => this.doc.maxLayers,
         selectAllLayers: () => this.selectAllLayers(),
+        lock: () => this.toggleLock(),
         acts: () => {
           const L = this.curLayer();
           const mOn = this.maskMode && L && L.mask;

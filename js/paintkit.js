@@ -768,6 +768,11 @@ const PaintKit = {
             <button onclick="event.stopPropagation();${f}.move(${i},1)">▲</button>
             <button onclick="event.stopPropagation();${f}.move(${i},-1)">▼</button>
           </span>
+          <span class="pkswipe">
+            ${o.lock ? `<button class="pkswlock" onclick="event.stopPropagation();${f}.swipeAct(${i},'lock')">${x.lock ? '解鎖' : '鎖定'}</button>` : ''}
+            <button class="pkswdup" onclick="event.stopPropagation();${f}.swipeAct(${i},'dup')">複製</button>
+            <button class="pkswdel" onclick="event.stopPropagation();${f}.swipeAct(${i},'del')">刪除</button>
+          </span>
         </div>`).reverse().join('');
       const opa = Math.round(((a[cur] && a[cur].o) != null ? a[cur].o : 1) * 100);
       return `<div class="pkhead"><b>圖層</b>
@@ -793,10 +798,82 @@ const PaintKit = {
           </select></label>` : ''}`;
     };
 
+    /* 左滑圖層露出來的那排鈕（跟 Procreate 一樣：鎖定／複製／刪除） */
+    L.swipeAct = (i, act) => {
+      const x = list()[i]; if (!x) return;
+      o.setCur(i);
+      if (act === 'del') {
+        if (list().length <= 1) { toast('至少要留一層'); o.changed(); return; }
+        L.del(); toast(`刪掉了「${String(x.nm).replace(/[<>&"']/g, '')}」，按復原可以拿回來`);
+      } else if (act === 'dup') L.dup();
+      else if (act === 'lock' && o.lock) o.lock();
+      else o.changed();
+    };
+    /* 左滑：手指（或筆、滑鼠）在圖層卡片上往左拖，右邊滑出一排鈕。
+       往上下拖照常是捲列表（卡片設了 touch-action: pan-y）。
+       手機版圖層是橫排的（左右捲），那裡不做左滑，免得跟捲動打架。 */
+    L.bindSwipe = box => {
+      const cs = getComputedStyle(box);
+      if (cs.display.includes('flex') && cs.flexDirection.startsWith('row')) return;
+      const closeAll = except => box.querySelectorAll('.pklay.pkopen').forEach(r => { if (r !== except) r.classList.remove('pkopen'); });
+      let g = null, quiet = 0;
+      /* 滑完放開、或點一下把滑開的收回去，瀏覽器可能會補一個 click：
+         0.4 秒內的 click 擋掉，不然會被當成點圖層。
+         （不能用 once 的監聽——有時候根本沒有 click，它就會留著吃掉下一次真的點擊） */
+      box.addEventListener('click', ev => {
+        if (Date.now() < quiet) { ev.stopPropagation(); ev.preventDefault(); }
+      }, true);
+      box.addEventListener('pointerdown', e => {
+        const row = e.target.closest('.pklay');
+        if (!row || e.target.closest('.pkswipe')) return;
+        const pn = row.querySelector('.pkswipe'); if (!pn) return;
+        g = { row, pn, id: e.pointerId, x: e.clientX, y: e.clientY, w: pn.offsetWidth, base: row.classList.contains('pkopen') ? -pn.offsetWidth : 0, on: false, off: 0 };
+      });
+      box.addEventListener('pointermove', e => {
+        if (!g || e.pointerId !== g.id) return;
+        const dx = e.clientX - g.x, dy = e.clientY - g.y;
+        if (!g.on) {
+          if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { g = null; return; }   // 是在捲列表
+          if (Math.abs(dx) < 10) return;
+          g.on = true; closeAll(g.row);
+          g.row.classList.add('pkdrag');
+          try { g.row.setPointerCapture(e.pointerId); } catch (err) {}
+        }
+        g.off = Math.max(-g.w, Math.min(0, g.base + dx));
+        g.row.style.setProperty('--sw', (g.w + g.off) + 'px');
+        e.preventDefault();
+      });
+      const end = e => {
+        if (!g || e.pointerId !== g.id) return;
+        const t = g; g = null;
+        if (!t.on) {
+          /* 點一下已經滑開的那張：先收回去，不要當成切換圖層 */
+          if (t.row.classList.contains('pkopen')) {
+            t.row.classList.remove('pkopen');
+            quiet = Date.now() + 400;
+          }
+          return;
+        }
+        t.row.classList.remove('pkdrag');
+        t.row.style.removeProperty('--sw');
+        t.row.classList.toggle('pkopen', t.off < -t.w / 2);
+        quiet = Date.now() + 400;
+      };
+      box.addEventListener('pointerup', end);
+      box.addEventListener('pointercancel', end);
+    };
+
     /* 面板重畫完要補縮圖（canvas 的內容不會跟著 innerHTML 一起來） */
     L.thumbs = () => {
       const box = document.getElementById('pkLayers');
       if (!box) return;
+      if (!box._sw) {
+        box._sw = 1; L.bindSwipe(box);
+        /* 列表每次都整塊重畫，捲到哪裡要自己記著補回去，
+           不然點一下圖層、刪一層，列表就跳回最上面 */
+        if (L._scrollY) box.scrollTop = L._scrollY;
+        box.addEventListener('scroll', () => { L._scrollY = box.scrollTop; }, { passive: true });
+      }
       box.querySelectorAll('canvas.pkthumb').forEach(c => {
         const x = list()[+c.dataset.i];
         if (x) o.thumb(x, c);
