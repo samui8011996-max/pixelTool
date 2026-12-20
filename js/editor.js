@@ -626,10 +626,15 @@ const PixEd = {
           this.putLayer(g, L, cv.width, cv.height, null);   // 縮圖就看這層自己
         },
         hist: () => this.hist(),
+        /* transient＝拖著不透明度拉桿：一楨最多畫一次就好 */
         changed: transient => {
+          if (transient) { this.drawSoon(); return; }
+          this._sc = null;
           this.draw();
-          if (!transient) { this.doc.commit(); this.refreshLayers(); }
+          this.doc.commit(); this.refreshLayers();
         },
+        slideStart: () => this.cacheStroke(),
+        slideEnd: () => { this._sc = null; this.draw(); },
         blends: PX_BLENDS,
         max: () => this.doc.maxLayers,
         selectAllLayers: () => this.selectAllLayers(),
@@ -912,9 +917,11 @@ const PixEd = {
   },
   adjClose() {
     if (!this._adjBase) return;
+    if (this._adjRaf) { cancelAnimationFrame(this._adjRaf); this._adjRaf = 0; this.adjApply(); }
+    this._sc = null;
     const a = this._adj;
     if (a && (a.h || a.s || a.v)) this.finish();
-    else this.hist().drop();            // 什麼都沒動，不要留一筆空的
+    else { this.hist().drop(); this.draw(); }            // 什麼都沒動，不要留一筆空的
     this._adjBase = null;
     this._adj = null;
   },
@@ -929,7 +936,17 @@ const PixEd = {
     this._adj[kind] = +v || 0;
     const lab = document.getElementById('pxAdj' + kind.toUpperCase() + 'L');
     if (lab) lab.textContent = this._adj[kind];
-    this.adjApply();
+    /* 拉桿一秒會送很多次：一楨最多算一次 */
+    if (this._adjRaf) return;
+    this._adjRaf = requestAnimationFrame(() => { this._adjRaf = 0; this.adjApply(true); });
+  },
+  /* 按住調色拉桿：先壓好上下層的快取，拉的時候只重疊三張；放開再整張畫一次、更新預覽 */
+  adjStart() { if (this._adjBase && !this._sc) this.cacheStroke(); },
+  adjEnd() {
+    if (this._adjRaf) { cancelAnimationFrame(this._adjRaf); this._adjRaf = 0; if (this._adjBase) this.adjApply(true); }
+    this._sc = null;
+    this.draw();
+    this.drawPreview();
   },
   /* 拉桿和數字對回目前的值（打開、歸零時用） */
   adjSync() {
@@ -940,25 +957,32 @@ const PixEd = {
       if (lab) lab.textContent = this._adj[k];
     }
   },
-  adjApply() {
+  adjApply(dragging) {
     const L = this.curLayer(); if (!L || !this._adjBase) return;
     const d = this.doc, base = this._adjBase, out = L.px.data;
     const dh = this._adj.h, ds = this._adj.s / 100, dv = this._adj.v / 100;
-    const W = d.w;
+    const W = d.w, sel = this.sel(), hasSel = sel.has();
+    /* 像素畫顏色很少：每種顏色只算一次 HSV，記起來給同色的格子用（大圖快幾十倍） */
+    const memo = new Map();
+    out.set(base);
     for (let i = 0; i < out.length; i += 4) {
-      out[i] = base[i]; out[i + 1] = base[i + 1]; out[i + 2] = base[i + 2]; out[i + 3] = base[i + 3];
       if (!base[i + 3]) continue;                       // 透明的格子沒有顏色好調
-      const q = i >> 2;
-      if (!this.sel().allows(q % W, (q / W) | 0)) continue;
-      const hsv = pxRGBtoHSV(base[i], base[i + 1], base[i + 2]);
-      const rgb = pxHSVtoRGB(
-        (hsv[0] + dh + 360) % 360,
-        Math.max(0, Math.min(1, hsv[1] + ds)),
-        Math.max(0, Math.min(1, hsv[2] + dv)));
+      if (hasSel) { const q = i >> 2; if (!sel.allows(q % W, (q / W) | 0)) continue; }
+      const key = (base[i] << 16) | (base[i + 1] << 8) | base[i + 2];
+      let rgb = memo.get(key);
+      if (!rgb) {
+        const hsv = pxRGBtoHSV(base[i], base[i + 1], base[i + 2]);
+        rgb = pxHSVtoRGB(
+          (hsv[0] + dh + 360) % 360,
+          Math.max(0, Math.min(1, hsv[1] + ds)),
+          Math.max(0, Math.min(1, hsv[2] + dv)));
+        memo.set(key, rgb);
+      }
       out[i] = rgb[0]; out[i + 1] = rgb[1]; out[i + 2] = rgb[2];
     }
+    this._dirtyAdd(0, 0, d.w, d.h);
     this.draw();
-    this.drawPreview();
+    if (!dragging || !this._sc) this.drawPreview();     // 拉著的時候預覽小視窗放開再更新
   },
 
   /* ---------- 搬動選取的內容 ----------
@@ -1330,17 +1354,18 @@ const PixEd = {
     this.resize(z);
   },
   brushBy(d) { this.setBrush(this.brush + d); },
-  setBrush(n) {
+  /* fromSlider：是滑桿自己拉的——滑桿可以停在兩格中間（拉起來才順），不要把它拉回格子上 */
+  setBrush(n, fromSlider) {
     this.brush = Math.max(PX_BRUSH_MIN, Math.min(PX_BRUSH_MAX, Math.round(n) || 1));
     const el = document.getElementById('pxBrushLab');
     if (el) el.textContent = this.brush;
     const r = document.getElementById('pxBrushRng');
-    if (r && +r.value !== pxBrushIdx(this.brush)) r.value = pxBrushIdx(this.brush);
+    if (r && !fromSlider) r.value = pxBrushIdx(this.brush) * 10;
   },
   brushHTML() {
     return `<label class="pxsize" title="筆刷大小"><span class="small">大小</span>
-      <input type="range" id="pxBrushRng" min="0" max="${PX_BRUSH_STEPS.length - 1}" step="1" value="${pxBrushIdx(this.brush)}"
-        oninput="PixEd.setBrush(PX_BRUSH_STEPS[this.value])">
+      <input type="range" id="pxBrushRng" min="0" max="${(PX_BRUSH_STEPS.length - 1) * 10}" step="1" value="${pxBrushIdx(this.brush) * 10}"
+        oninput="PixEd.setBrush(PX_BRUSH_STEPS[Math.round(this.value / 10)], true)">
       <span class="small pkstepv"><b id="pxBrushLab">${this.brush}</b>px</span></label>`;
   },
   /* 色環拖曳中會一直呼叫這個：只換「目前顏色」那幾格，不重畫面板也不重畫色環 */
@@ -1614,12 +1639,15 @@ const PixEd = {
         </div>
         <label class="pxadjrow">色相
           <input type="range" min="-180" max="180" value="0" id="pxAdjH"
+            onpointerdown="PixEd.adjStart()" onpointerup="PixEd.adjEnd()" onpointercancel="PixEd.adjEnd()"
             oninput="PixEd.adjust('h', this.value)"><b id="pxAdjHL">0</b></label>
         <label class="pxadjrow">飽和
           <input type="range" min="-100" max="100" value="0" id="pxAdjS"
+            onpointerdown="PixEd.adjStart()" onpointerup="PixEd.adjEnd()" onpointercancel="PixEd.adjEnd()"
             oninput="PixEd.adjust('s', this.value)"><b id="pxAdjSL">0</b></label>
         <label class="pxadjrow">明度
           <input type="range" min="-100" max="100" value="0" id="pxAdjV"
+            onpointerdown="PixEd.adjStart()" onpointerup="PixEd.adjEnd()" onpointercancel="PixEd.adjEnd()"
             oninput="PixEd.adjust('v', this.value)"><b id="pxAdjVL">0</b></label>
         <span class="small">只動現在這一層；有圈起來就只動圈裡面</span>
       </div>
@@ -1738,7 +1766,7 @@ const PixEd = {
       else if (t === 'smudge') how =
         mode(this.smudgeKind === 'smudge', "PixEd.setSmudgeKind('smudge')", 'smudge', '塗抹', '手指塗抹：推著顏色走') +
         mode(this.smudgeKind === 'blur', "PixEd.setSmudgeKind('blur')", 'blur', '模糊', '模糊：塗過的地方變柔') +
-        `<label class="pxstr" title="強度"><span>強度</span><b>${Math.round(this.smudgeStr * 100)}%</b><input type="range" min="10" max="100" step="5" value="${Math.round(this.smudgeStr * 100)}"
+        `<label class="pxstr" title="強度"><span>強度</span><b>${Math.round(this.smudgeStr * 100)}%</b><input type="range" min="10" max="100" step="1" value="${Math.round(this.smudgeStr * 100)}"
            oninput="PixEd.smudgeStr = this.value / 100; this.previousElementSibling.textContent = this.value + '%'"></label>`;
       else if (t === 'grad') how =
         mode(this.gradKind === 'linear', "PixEd.setGradKind('linear')", 'glinear', '線性', '沿著拉的方向漸變') +

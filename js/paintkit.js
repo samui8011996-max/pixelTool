@@ -769,6 +769,7 @@ const PaintKit = {
       o.changed(true);                 // true = 拖曳中，先不要寫進歷史
     };
     L.opacityDone = v => {
+      L.opacityEnd();
       const x = list()[o.cur()]; if (!x) return;
       const now = Math.max(0, Math.min(1, v / 100));
       const was = L._opaWas == null ? now : L._opaWas;
@@ -777,7 +778,13 @@ const PaintKit = {
       o.hist().pushOp(() => { x.o = was; o.changed(); }, () => { x.o = now; o.changed(); });
       o.changed();
     };
-    L.opacityStart = () => { const x = list()[o.cur()]; if (x && L._opaWas == null) L._opaWas = x.o; };
+    /* 拉不透明度的時候 host 可以先把上下層壓成快取（o.slideStart），拉的過程就不用整疊重畫；
+       放開（或點一下沒拉）一定要收掉（o.slideEnd），不然之後畫面會拿舊的快取來畫 */
+    L.opacityStart = () => {
+      const x = list()[o.cur()]; if (x && L._opaWas == null) L._opaWas = x.o;
+      if (o.slideStart && !L._sliding) { L._sliding = true; o.slideStart(); }
+    };
+    L.opacityEnd = () => { if (L._sliding) { L._sliding = false; if (o.slideEnd) o.slideEnd(); } };
     /* Ctrl/Cmd+點：不是切換圖層，是把「所有可見圖層疊起來的實際內容」框成
        選取範圍（見 o.selectAllLayers，host 沒給就當沒這個功能，照舊切圖層）。 */
     L.pick = (i, ev) => {
@@ -835,6 +842,7 @@ const PaintKit = {
         <label class="pkopa">不透明
           <input type="range" min="0" max="100" value="${opa}"
             onpointerdown="${f}.opacityStart()"
+            onpointerup="${f}.opacityEnd()" onpointercancel="${f}.opacityEnd()" onblur="${f}.opacityEnd()"
             oninput="${f}.opacity(this.value)"
             onchange="${f}.opacityDone(this.value)">
           <b id="pkOpaLab">${opa}%</b>
