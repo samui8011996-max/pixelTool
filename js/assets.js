@@ -63,8 +63,8 @@ const PxAssets = {
         this.show(`
           <div class="sheethead"><h3>素材</h3><button class="close" onclick="PxAssets.hide()">✕</button></div>
           <p class="small">放上去會變成新的一層、擺在正中間，而且已經框起來了：從框框裡面拖就能搬位置。</p>
-          <b class="small">內建素材</b>
-          ${bRows || '<div class="empty-note">這張畫布還沒有內建素材</div>'}
+          ${bRows ? `<b class="small">內建素材</b>${bRows}<div class="hr"></div>` : ''}
+          ${this.libHTML()}
           <div class="hr"></div>
           <div class="row"><b class="small" style="flex:1">自己的圖</b>
             <button class="btn sm gold" onclick="document.getElementById('pxAssetFile').click()">匯入圖片</button></div>
@@ -94,6 +94,42 @@ const PxAssets = {
     el.classList.add('on');
   },
   hide() { const el = document.getElementById('pxAssets'); if (el) el.classList.remove('on'); },
+
+  /* ---------- 家具庫（furniture/，從房間 PSD 拆出來的牆、地板、視窗框、家具…） ----------
+     分類一排按鈕、下面一格一格的縮圖（整數倍放大），點一下就放到畫布正中間。
+     比畫布大的灰掉、點了會說放不下。 */
+  libCat: '家具',
+  libQ: '',
+  lib() { return window.FURNITURE || []; },
+  libHTML() {
+    const L = this.lib(); if (!L.length) return '';
+    const cats = [...new Set(L.map(x => x.cat))];
+    return `<div class="row" style="border:none;padding-bottom:2px"><b class="small" style="flex:1">家具庫（${L.length} 件）</b>
+        <input type="search" class="pxlibq" placeholder="搜尋" value="${this.libQ}" oninput="PxAssets.libQ=this.value;PxAssets.libGrid()"></div>
+      <div class="pxlibtabs">${cats.map(c => `<button class="btn sm ${c === this.libCat ? '' : 'ghost'}" onclick="PxAssets.libPick('${c}')">${c}</button>`).join('')}</div>
+      <div class="pxlibgrid" id="pxLibGrid">${this.libItems()}</div>`;
+  },
+  libItems() {
+    const d = PixEd.doc, q = this.libQ.trim().toLowerCase();
+    const list = this.lib().map((x, i) => [x, i]).filter(([x]) =>
+      q ? (x.nm + x.cat + x.rooms.join(' ')).toLowerCase().includes(q) : x.cat === this.libCat);
+    if (!list.length) return '<div class="empty-note">找不到</div>';
+    return list.map(([x, i]) => {
+      const k = Math.max(1, Math.min(4, Math.floor(64 / Math.max(x.w, x.h))));
+      const big = x.w * k > 64 || x.h * k > 64;
+      const fit = d && x.w <= d.w && x.h <= d.h;
+      return `<button class="pxlibit${fit ? '' : ' nofit'}" onclick="PxAssets.useLib(${i})" title="${x.nm}（${x.w}×${x.h}）">
+        <span><img src="${encodeURI('furniture/' + x.src)}" loading="lazy" alt=""
+          style="${big ? 'max-width:64px;max-height:64px' : `width:${x.w * k}px;height:${x.h * k}px`}"></span>
+        <u>${x.nm}</u></button>`;
+    }).join('');
+  },
+  libPick(c) { this.libCat = c; this.libQ = ''; this.open(); },
+  libGrid() { const g = document.getElementById('pxLibGrid'); if (g) g.innerHTML = this.libItems(); },
+  useLib(i) {
+    const x = this.lib()[i]; if (!x) return;
+    this.load(encodeURI('furniture/' + x.src)).then(im => this.place(im, x.nm)).catch(() => toast('素材讀不到，檢查一下網路'));
+  },
 
   /* ---------- 匯入 ---------- */
   useBuiltin(k) {

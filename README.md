@@ -10,7 +10,8 @@
 ## 功能
 - 畫布尺寸不限（只受瀏覽器 canvas 上限）
 - 筆尖 12 種：方頭、圓頭、壓感、壓感柔邊、柔邊網點、各種密度的網點／格紋（網點對齊畫布，疊塗不亂）
-- 匯入 PSD：作品集的「匯入 PSD」
+- 匯入 PSD：作品集的「匯入 PSD」；匯出 PSD：素材 → 存成 PSD（保留圖層）
+- 家具庫：素材 → 家具庫，`furniture/`（從房間 PSD 拆出來的牆、地板、視窗框、家具…，`data.js` 是清單）
 - 配色：復古玫瑰（Petal Ivory / Dusty Blush / Muted Rose / Merlot / Black Cherry）
 
 ## iPad

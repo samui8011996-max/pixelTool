@@ -407,6 +407,17 @@
   .btn.ghost{background:var(--paper2);color:var(--ink);border:1px solid var(--line2)}
   .btn.dis{background:var(--line2);color:#fff8;pointer-events:none}
   .hr{height:1px;background:var(--line);margin:9px 0}
+  /* 家具庫：分類按鈕＋縮圖格子 */
+  .pxlibq{width:120px;font-family:inherit;font-size:13px;padding:4px 7px;border:2px solid var(--line2);border-radius:6px;background:var(--paper);color:var(--ink)}
+  .pxlibtabs{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 8px}
+  .pxlibgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px;max-height:46vh;overflow:auto;padding:2px}
+  .pxlibit{display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px;border:2px solid var(--line);border-radius:8px;background:var(--card);font-size:11px;color:var(--ink)}
+  .pxlibit span{width:68px;height:68px;display:flex;align-items:center;justify-content:center;border-radius:4px;
+    background-color:#FDF8F7;background-image:conic-gradient(#EFE1DE 25%,transparent 0 50%,#EFE1DE 0 75%,transparent 0);background-size:8px 8px}
+  .pxlibit img{image-rendering:pixelated}
+  .pxlibit u{text-decoration:none;width:100%;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pxlibit:active{border-color:var(--accent)}
+  .pxlibit.nofit{opacity:.4}
   .empty-note{text-align:center;color:var(--ink2);font-size:13px;padding:14px}
   #toast{position:fixed;bottom:130px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--paper);
     padding:9px 16px;border-radius:22px;font-size:14px;z-index:100;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90%;text-align:center}
