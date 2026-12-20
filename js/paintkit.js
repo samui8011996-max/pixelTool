@@ -51,6 +51,15 @@ const PaintKit = {
     select:   '<rect x="2.5" y="2.5" width="11" height="11" stroke-dasharray="2.5 2"/>',
     /* 滴管：右上是橡皮球，中間一圈箍，往左下是細玻璃管 */
     pick:     '<path d="M9.4 5.4l2-2a1.56 1.56 0 012.2 2.2l-2 2"/><path d="M8.4 4.4l3.2 3.2"/><path d="M9.8 6.2L4.3 11.7 3 13l1.3-1.3M10 6.2l-5.5 5.5L3 13"/><path d="M9.6 5.8l.6.6-5.7 5.7-1.5.9.9-1.5z"/>',
+    /* 手指：指尖朝左下，後面拖兩道抹痕 */
+    smudge:   '<path d="M6.2 10.8l5.6-5.6a1.65 1.65 0 012.3 2.3L8.5 13.1a1.63 1.63 0 01-2.3-2.3z"/><path d="M8.9 9.6l1.3 1.3"/><path d="M1.5 12.5c1.4 0 2.6-.5 3.4-1.5M2.5 15c1.4-.2 2.5-.8 3.2-1.7"/>',
+    blur:     '<circle cx="8" cy="8" r="5.5" stroke-dasharray="1.6 1.6"/><circle cx="8" cy="8" r="2.4"/>',
+    grad:     '<rect x="2.5" y="2.5" width="11" height="11"/><path d="M2.5 2.5h3v11h-3z" fill="currentColor" stroke="none"/><path d="M5.5 2.5h3v11h-3z" fill="currentColor" stroke="none" opacity=".55"/><path d="M8.5 2.5h2.5v11H8.5z" fill="currentColor" stroke="none" opacity=".22"/>',
+    glinear:  '<path d="M2.5 3.5v9"/><path d="M2.5 8h10"/><path d="M10 5.2L12.8 8 10 10.8"/>',
+    radial:   '<circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="3.8" fill="currentColor" stroke="none" opacity=".3"/><circle cx="8" cy="8" r="2" fill="currentColor" stroke="none"/>',
+    smooth:   '<rect x="2.5" y="4.5" width="11" height="7"/><path d="M2.5 4.5h2v7h-2z" fill="currentColor" stroke="none"/><path d="M4.5 4.5h2v7h-2z" fill="currentColor" stroke="none" opacity=".75"/><path d="M6.5 4.5h2v7h-2z" fill="currentColor" stroke="none" opacity=".5"/><path d="M8.5 4.5h2v7h-2z" fill="currentColor" stroke="none" opacity=".3"/><path d="M10.5 4.5h1.5v7h-1.5z" fill="currentColor" stroke="none" opacity=".12"/>',
+    dither:   '<rect x="2.5" y="4.5" width="11" height="7"/><path d="M2.5 4.5h4v7h-4zM6.5 4.5h1.5v1.5H6.5zM6.5 7.5h1.5V9H6.5zM8 6h1.5v1.5H8zM8 9h1.5v1.5H8zM6.5 10h1.5v1.5H6.5zM10.5 6h1.5v1.5h-1.5zM10.5 9h1.5v1.5h-1.5z" fill="currentColor" stroke="none"/>',
+    alpha:    '<rect x="2.5" y="2.5" width="11" height="11"/><path d="M2.5 2.5h3.7v3.7H2.5zM9.8 2.5h3.7v3.7H9.8zM6.2 6.2h3.6v3.6H6.2zM2.5 9.8h3.7v3.7H2.5zM9.8 9.8h3.7v3.7H9.8z" fill="currentColor" stroke="none" opacity=".4"/>',
     bucket:   '<path d="M2.5 5.5h9l-1 8h-7z"/><path d="M4.5 5.5a2.5 2.5 0 015 0"/><path d="M13.6 8.6c.8 1.2 1.2 2 1.2 2.5a1.2 1.2 0 01-2.4 0c0-.5.4-1.3 1.2-2.5z"/>',
     hand:     '<path d="M5.5 9.5V4.4a1.2 1.2 0 012.4 0v2.8"/><path d="M7.9 7.2V3.3a1.2 1.2 0 012.4 0v3.9"/><path d="M10.3 7.4V5.1a1.2 1.2 0 012.4 0V10a4.3 4.3 0 01-4.3 4.3H8a3.8 3.8 0 01-3.3-1.9L3.2 9.9a1.2 1.2 0 012-1.3l1.3 1.6"/>',
     line:     '<path d="M4 12L12 4"/><rect x="1.5" y="11.5" width="3" height="3"/><rect x="11.5" y="1.5" width="3" height="3"/>',

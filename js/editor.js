@@ -135,6 +135,8 @@ const PX_TOOLS = [
   ['erase',  'erase',  '擦掉'],
   ['bucket', 'bucket', '油漆桶'],
   ['shape',  'rect',   '色塊'],
+  ['smudge', 'smudge', '塗抹'],
+  ['grad',   'grad',   '漸層'],
   ['sel',    'select', '選取'],
 ];
 
@@ -145,6 +147,11 @@ const PixEd = {
   selMode: 'rect',        // rect | lasso
   shapeKind: 'rect',      // rect | circle（色塊拉出來的形狀）
   shapeFill: 'solid',     // solid | hollow
+  smudgeKind: 'smudge',   // smudge（手指推著顏色走）| blur（模糊）
+  smudgeStr: .5,          // 塗抹／模糊的強度 0.1～1
+  gradKind: 'linear',     // linear | radial
+  gradDither: false,      // true＝網點漸層（只用兩個顏色，像素畫常用）
+  gradEnd: null,          // 漸層終點色；null＝漸到透明
   _shapePreview: null,    // 色塊拖曳中還沒放開時的預覽格子
   color: '#8b5a2b',
   brush: 1,
@@ -411,6 +418,107 @@ const PixEd = {
     this.refreshLayers();
   },
   /* 把畫到一半、還沒收筆的那一筆丟掉（第二根手指落下改成平移時用） */
+  /* ---------- 塗抹／模糊 ----------
+     顏色一律用「預乘 alpha」來混：透明的格子沒有顏色可言，
+     不這樣混的話，往透明的地方推會推出一圈黑邊。 */
+  smudgeBegin(x, y) {
+    const cells = pxFootprint(true, Math.max(1, this.brush));
+    const L = this.curLayer(), w = L.px.width, h = L.px.height, D = L.px.data;
+    const grab = m => {
+      const c = new Float32Array(cells.length * 4);
+      cells.forEach(([dx, dy], k) => {
+        const px = m ? w - 1 - (x + dx) : x + dx, py = y + dy;
+        if (px < 0 || py < 0 || px >= w || py >= h) return;
+        const i = (py * w + px) * 4, a = D[i + 3] / 255;
+        c[k * 4] = D[i] * a; c[k * 4 + 1] = D[i + 1] * a; c[k * 4 + 2] = D[i + 2] * a; c[k * 4 + 3] = a;
+      });
+      return c;
+    };
+    this._smg = { cells, carry: grab(false), carryM: this.mirror ? grab(true) : null };
+  },
+  smudgeStep(x, y) {
+    const g = this._smg, L = this.curLayer(); if (!g || !L) return;
+    const w = L.px.width, h = L.px.height, n = Math.max(1, this.brush) + 2;
+    this._dirtyAdd(x - n, y - n, x + n, y + n);
+    if (this.mirror) this._dirtyAdd(w - 1 - x - n, y - n, w - 1 - x + n, y + n);
+    this._smudgeOne(L, x, y, g.carry, false);
+    if (this.mirror && g.carryM) this._smudgeOne(L, x, y, g.carryM, true);
+  },
+  _smudgeOne(L, x, y, carry, m) {
+    const w = L.px.width, h = L.px.height, D = L.px.data, s = this.smudgeStr, cells = this._smg.cells, sel = this.sel();
+    const out = new Float32Array(cells.length * 4), ok = new Uint8Array(cells.length);
+    cells.forEach(([dx, dy], k) => {
+      const px = m ? w - 1 - (x + dx) : x + dx, py = y + dy;
+      if (px < 0 || py < 0 || px >= w || py >= h || !sel.allows(px, py)) return;
+      const i = (py * w + px) * 4, a = D[i + 3] / 255;
+      const r = D[i] * a, gg = D[i + 1] * a, b = D[i + 2] * a;
+      let tr, tg, tb, ta;
+      if (this.smudgeKind === 'blur') {
+        /* 跟周圍 3×3 平均 */
+        tr = tg = tb = ta = 0; let c = 0;
+        for (let yy = py - 1; yy <= py + 1; yy++) for (let xx = px - 1; xx <= px + 1; xx++) {
+          if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+          const j = (yy * w + xx) * 4, aa = D[j + 3] / 255;
+          tr += D[j] * aa; tg += D[j + 1] * aa; tb += D[j + 2] * aa; ta += aa; c++;
+        }
+        tr /= c; tg /= c; tb /= c; ta /= c;
+      } else {
+        tr = carry[k * 4]; tg = carry[k * 4 + 1]; tb = carry[k * 4 + 2]; ta = carry[k * 4 + 3];
+      }
+      const o = k * 4;
+      out[o] = r + (tr - r) * s; out[o + 1] = gg + (tg - gg) * s; out[o + 2] = b + (tb - b) * s; out[o + 3] = a + (ta - a) * s;
+      ok[k] = 1;
+    });
+    /* 算完再一起寫，模糊才不會偏向某一邊 */
+    cells.forEach(([dx, dy], k) => {
+      if (!ok[k]) return;
+      const px = m ? w - 1 - (x + dx) : x + dx, py = y + dy, o = k * 4, i = (py * w + px) * 4, a = out[o + 3];
+      if (a < 1 / 255) { D[i] = D[i + 1] = D[i + 2] = D[i + 3] = 0; }
+      else { D[i] = out[o] / a; D[i + 1] = out[o + 1] / a; D[i + 2] = out[o + 2] / a; D[i + 3] = a * 255; }
+      carry[o] = out[o]; carry[o + 1] = out[o + 1]; carry[o + 2] = out[o + 2]; carry[o + 3] = a;
+    });
+  },
+
+  /* ---------- 漸層 ----------
+     g = { a:[x,y], b:[x,y], orig: 拉之前這層的像素 }。
+     每次都從 orig 重新算一次，所以拖的過程中看到的就是放開後的結果。
+     漸層是「疊上去」的（跟用筆塗一樣），漸到透明的那一端不會把原本的圖擦掉。 */
+  gradRender(g) {
+    const L = this.curLayer(); if (!L) return;
+    const w = L.px.width, h = L.px.height, D = L.px.data;
+    D.set(g.orig);
+    const c0 = this.hexToRGBA(this.color);
+    const c1 = this.gradEnd ? this.hexToRGBA(this.gradEnd) : [c0[0], c0[1], c0[2], 0];
+    const [ax, ay] = g.a, vx = g.b[0] - ax, vy = g.b[1] - ay, len2 = vx * vx + vy * vy, len = Math.sqrt(len2);
+    if (!len2) return;
+    const sel = this.sel(), bx = sel.has() ? sel.box() : { x: 0, y: 0, w, h };
+    const radial = this.gradKind === 'radial', dith = this.gradDither;
+    this._dirtyAdd(bx.x, bx.y, bx.x + bx.w, bx.y + bx.h);
+    for (let y = bx.y; y < bx.y + bx.h; y++) for (let x = bx.x; x < bx.x + bx.w; x++) {
+      if (!sel.allows(x, y)) continue;
+      let t = radial ? Math.hypot(x - ax, y - ay) / len : ((x - ax) * vx + (y - ay) * vy) / len2;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      let r, gg, b, a;
+      if (dith) { const c = t > pxBayer(x, y) ? c1 : c0; r = c[0]; gg = c[1]; b = c[2]; a = c[3] / 255; }
+      else {
+        const a0 = c0[3] / 255, a1 = c1[3] / 255;
+        a = a0 + (a1 - a0) * t;
+        if (a <= 0) continue;
+        r = (c0[0] * a0 + (c1[0] * a1 - c0[0] * a0) * t) / a;
+        gg = (c0[1] * a0 + (c1[1] * a1 - c0[1] * a0) * t) / a;
+        b = (c0[2] * a0 + (c1[2] * a1 - c0[2] * a0) * t) / a;
+      }
+      if (a <= 0) continue;
+      const i = (y * w + x) * 4;
+      if (a >= 1) { D[i] = r; D[i + 1] = gg; D[i + 2] = b; D[i + 3] = 255; continue; }
+      const da = D[i + 3] / 255, oa = a + da * (1 - a);     // 疊在原本的顏色上面
+      D[i] = (r * a + D[i] * da * (1 - a)) / oa;
+      D[i + 1] = (gg * a + D[i + 1] * da * (1 - a)) / oa;
+      D[i + 2] = (b * a + D[i + 2] * da * (1 - a)) / oa;
+      D[i + 3] = oa * 255;
+    }
+  },
+
   revertStroke() { this._sc = null; this.drawing = false; this.hist().cancel(); this.draw(); },
 
   /* ---------- 畫的時候不卡、不閃 ----------
@@ -1058,6 +1166,15 @@ const PixEd = {
   },
   setShapeKind(k) { this.shapeKind = k; this.refreshTools(); },
   setShapeFill(f) { this.shapeFill = f; this.refreshTools(); },
+  setSmudgeKind(k) { this.smudgeKind = k; this.refreshTools(); },
+  setGradKind(k) { this.gradKind = k; this.refreshTools(); },
+  setGradDither(v) { this.gradDither = v; this.refreshTools(); },
+  /* 終點色：null＝透明；'cur'＝把現在的顏色記成終點色 */
+  setGradEnd(v) {
+    this.gradEnd = v === 'cur' ? this.color : v;
+    if (v === 'cur') toast('終點色設成 ' + this.color + '，換回起點的顏色再拉');
+    this.refreshTools();
+  },
   toggleLine() { this.line = !this.line; this.refreshTools(); },
   /* 手掌：開著的時候單指拖是平移畫面。兩指拖本來就能平移，
      這顆是給滑鼠和「一隻手拿著手機」的時候用的。 */
@@ -1224,6 +1341,11 @@ const PixEd = {
         ? '按住沿著形狀繞一圈圈起來；從圈裡面拖，就把圈住的東西整塊搬走。'
         : '拉一個方框把東西框起來；從框裡面拖，就把框住的東西整塊搬走。';
       case 'bucket': return '點一下，把連在一起的同色區域一次填成現在的顏色。';
+      case 'smudge': return this.smudgeKind === 'blur'
+        ? '在要柔化的地方來回塗，顏色會互相暈開。大小看「大小」，強度看下面的拉桿。'
+        : '像手指推顏料：從一個顏色往另一個顏色拖，把顏色帶過去。';
+      case 'grad': return '從起點按住拖到終點放開：現在的顏色 → ' + (this.gradEnd ? '終點色' : '透明')
+        + '。有選取的話只填選取範圍。' + (this.gradEnd ? '' : '要兩色漸層：先選終點的顏色按「終點色」，再換回起點的顏色拉。');
       case 'shape': {
         const k = this.shapeKind === 'circle' ? '圓' : '方';
         const f = this.shapeFill === 'hollow' ? '框' : '塊';
@@ -1482,6 +1604,19 @@ const PixEd = {
         mode(this.shapeKind === 'circle', "PixEd.setShapeKind('circle')", 'circle', '圓形', '拉圓形色塊') +
         mode(this.shapeFill === 'solid', "PixEd.setShapeFill('solid')", 'fillsolid', '實心', '整個填滿') +
         mode(this.shapeFill === 'hollow', "PixEd.setShapeFill('hollow')", 'fillhollow', '空心', '只畫外框');
+      else if (t === 'smudge') how =
+        mode(this.smudgeKind === 'smudge', "PixEd.setSmudgeKind('smudge')", 'smudge', '塗抹', '手指塗抹：推著顏色走') +
+        mode(this.smudgeKind === 'blur', "PixEd.setSmudgeKind('blur')", 'blur', '模糊', '模糊：塗過的地方變柔') +
+        `<label class="pxstr" title="強度"><span>強度</span><b>${Math.round(this.smudgeStr * 100)}%</b><input type="range" min="10" max="100" step="5" value="${Math.round(this.smudgeStr * 100)}"
+           oninput="PixEd.smudgeStr = this.value / 100; this.previousElementSibling.textContent = this.value + '%'"></label>`;
+      else if (t === 'grad') how =
+        mode(this.gradKind === 'linear', "PixEd.setGradKind('linear')", 'glinear', '線性', '沿著拉的方向漸變') +
+        mode(this.gradKind === 'radial', "PixEd.setGradKind('radial')", 'radial', '放射', '從起點往外一圈一圈漸變') +
+        mode(!this.gradDither, 'PixEd.setGradDither(false)', 'smooth', '平滑', '平滑漸變（會多出很多中間色）') +
+        mode(this.gradDither, 'PixEd.setGradDither(true)', 'dither', '網點', '網點漸變：只用兩個顏色，像素畫常用') +
+        mode(!this.gradEnd, 'PixEd.setGradEnd(null)', 'alpha', '到透明', '現在的顏色漸變到透明') +
+        `<button class="pxmode${this.gradEnd ? ' on' : ''}" onclick="PixEd.setGradEnd('cur')"
+           title="按一下：把現在的顏色設成終點色"><span class="pxgsw"${this.gradEnd ? ` style="background:${this.gradEnd}"` : ''}></span><u>終點色</u></button>`;
       const aid = (d.mirror ? mode(this.mirror, 'PixEd.toggleMirror()', 'mirror', '對稱', '左右對稱') : '') +
         (d.ghost ? mode(this.ghost, 'PixEd.toggleGhost()', 'ghost', '墊圖', '把原本的圖淡淡墊在底下當參考') : '');
       const modes = `
@@ -1728,6 +1863,7 @@ const PixEd = {
     let down = false, start = null, selAnchor = null, lasso = null, lineNow = false;
     let moving = null;          // 正在搬動選取的內容
     let shapeStart = null;      // 色塊拖曳的起點
+    let grad = null;            // 漸層拖曳中 {a, b, orig}
 
     /* 縮放/平移全交給 PaintKit（兩指拖=移動、兩指開合=縮放、Ctrl+滾輪=縮放）。
        要先掛它、再掛下面畫圖用的事件，順序對了 nav.busy 才讀得到。 */
@@ -1749,6 +1885,7 @@ const PixEd = {
       onGesture: () => {
         if (down) { this.revertStroke(); down = false; start = null; lineNow = false; }
         if (moving) { this.revertStroke(); moving = null; }
+        if (grad) { this.revertStroke(); grad = null; }
         selAnchor = null; lasso = null;
         shapeStart = null; this._shapePreview = null;
       },
@@ -1836,14 +1973,27 @@ const PixEd = {
         this.draw();
         return;
       }
-      if (!drawing()) return;
+      if (this.tool === 'grad') {
+        const L = this.curLayer();
+        if (!L || !L.v) { toast('這層是隱藏的'); return; }
+        if (this.maskMode && L.mask) { toast('蒙版上不能拉漸層，先關掉編輯蒙版'); return; }
+        if (!this.begin()) return;
+        grad = { a: p, b: p, orig: new Uint8ClampedArray(L.px.data) };
+        this.drawing = true;
+        this.cacheStroke();
+        return;
+      }
+      const smudge = this.tool === 'smudge';
+      if (!drawing() && !smudge) return;
 
       const L = this.curLayer();
       if (!L || !L.v) { toast('這層是隱藏的'); return; }
+      if (smudge && this.maskMode && L.mask) { toast('蒙版上不能塗抹，先關掉編輯蒙版'); return; }
       if (!this.begin()) return;
       down = true; start = p;
       this.drawing = true;
       this.cacheStroke();
+      if (smudge) { lineNow = false; this.smudgeBegin(p[0], p[1]); return; }
       lineNow = this.line || e.shiftKey;
       if (lineNow) { this.draw([p]); return; }
       this.setPx(p[0], p[1], ink(), this.pressSize(e)); this.drawSoon();
@@ -1883,6 +2033,15 @@ const PixEd = {
         this.draw(); this.refreshBar();
         return;
       }
+      if (grad) {
+        const p = clampPt(e); if (!p) return;
+        grad.b = p;
+        if (!this._raf) this._raf = requestAnimationFrame(() => {
+          this._raf = 0;
+          if (grad) { this.gradRender(grad); this.draw(); }
+        });
+        return;
+      }
       if (shapeStart) {
         const p = clampPt(e); if (!p) return;
         this._shapePreview = this.shapePixels(shapeStart[0], shapeStart[1], p[0], p[1], this.shapeKind, this.shapeFill, e.shiftKey);
@@ -1892,6 +2051,13 @@ const PixEd = {
       if (!down) return;
       const p = at(e); if (!p) return;
       if (lineNow) { const a0 = start, a1 = p; this._linePrev = linePixels(a0[0], a0[1], a1[0], a1[1]); if (!this._raf) this._raf = requestAnimationFrame(() => { this._raf = 0; this.draw(this._linePrev); }); return; }
+      if (this.tool === 'smudge') {
+        const pts = linePixels(start[0], start[1], p[0], p[1]);
+        for (let k = 1; k < pts.length; k++) this.smudgeStep(pts[k][0], pts[k][1]);
+        start = p;
+        this.drawSoon();
+        return;
+      }
       /* 滑得快的時候兩次事件之間會跳好幾格，補一條線才不會畫成虛線 */
       const sz = this.pressSize(e);
       for (const [x, y] of linePixels(start[0], start[1], p[0], p[1])) this.setPx(x, y, ink(), sz);
@@ -1923,6 +2089,16 @@ const PixEd = {
         this.draw(); this.refreshBar();
         return;
       }
+      if (grad) {
+        const g = grad; grad = null;
+        if (this._raf) { cancelAnimationFrame(this._raf); this._raf = 0; }
+        this.drawing = false;
+        g.b = clampPt(e) || g.b;
+        if (g.a[0] === g.b[0] && g.a[1] === g.b[1]) { this.revertStroke(); return; }   // 沒拉開＝不算
+        this.gradRender(g);
+        this.finish();
+        return;
+      }
       if (shapeStart) {
         const p = clampPt(e) || shapeStart;
         const pts = this.shapePixels(shapeStart[0], shapeStart[1], p[0], p[1], this.shapeKind, this.shapeFill, e.shiftKey);
@@ -1946,7 +2122,7 @@ const PixEd = {
         const p = at(e) || start;
         for (const [x, y] of linePixels(start[0], start[1], p[0], p[1])) this.setPx(x, y, ink());
       }
-      down = false; start = null; lineNow = false;
+      down = false; start = null; lineNow = false; this._smg = null;
       this.drawing = false;
       if (this._raf) { cancelAnimationFrame(this._raf); this._raf = 0; }
       this.finish();              // 一筆一存：門面那邊下一楨就會換成新的圖

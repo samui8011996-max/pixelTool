@@ -93,6 +93,13 @@
     background:var(--paper2);border:2px solid var(--line);
     font-size:11px;font-weight:700;color:var(--ink2);white-space:nowrap}
   .pxmode .pxi{width:14px;height:14px}
+  /* 漸層終點色的小色塊（透明時是棋盤格）、塗抹強度拉桿 */
+  .pxgsw{width:14px;height:14px;flex:none;border:1px solid currentColor;border-radius:3px;
+    background-image:linear-gradient(45deg,#ccc 25%,transparent 25%,transparent 75%,#ccc 75%),linear-gradient(45deg,#ccc 25%,#fff 25%,#fff 75%,#ccc 75%);
+    background-size:6px 6px;background-position:0 0,3px 3px}
+  .pxstr{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 4px;font-size:12px;padding:2px 4px;width:0;min-width:100%;box-sizing:border-box}
+  .pxstr input{grid-column:1 / -1;width:100%;min-width:0;margin:0;accent-color:var(--accent)}
+  .pxstr b{font-weight:normal;text-align:right}
   .pxmode.on{border-color:var(--accent);background:#F3E1E1;color:var(--accent)}
 
   /* 筆刷大小做成一塊看得見的面板，而且數字放大——
