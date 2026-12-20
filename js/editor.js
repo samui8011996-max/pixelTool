@@ -160,6 +160,7 @@ const PixEd = {
   _shapePreview: null,    // 色塊拖曳中還沒放開時的預覽格子
   color: '#8b5a2b',
   brush: 1,
+  brushOpa: 1,            // 筆刷不透明度 0.05～1（筆和橡皮擦用）
   tip: 'sq',              // 筆尖（見上面 PX_TIPS）
   zoom: 0,               // 0 = 還沒選過，開面板時照畫布區大小挑一個
   rot: 0,                 // 畫面旋轉幾度（只轉「看」的角度，圖本身沒有轉）
@@ -404,7 +405,8 @@ const PixEd = {
   },
   /* 所有會動到像素的動作都從這裡起頭，鎖住的層擋在這裡就好 */
   begin() {
-    this._baseOk = false;          // 要改像素了：存起來的「疊好的圖」不能再拿來用
+    this._baseOk = false;
+    this._seen = null;             // 新的一筆：「這一筆已經塗過哪些格子」重新算          // 要改像素了：存起來的「疊好的圖」不能再拿來用
     const L = this.curLayer();
     if (this.locked(L)) { toast('這層鎖住了，先按鎖打開'); return false; }
     return this.hist().begin({ ly: this.doc.cur() });
@@ -682,10 +684,43 @@ const PixEd = {
     const n = Math.max(1, size || this.brush);
     this._dirtyAdd(x - n, y - n, x + n, y + n);
     if (this.mirror) this._dirtyAdd(w - 1 - x - n, y - n, w - 1 - x + n, y + n);
+    const put = this.brushOpa < 1 ? (a, b) => this.inkPx(L, a, b, rgba) : (a, b) => this.rawPx(L, a, b, rgba);
     for (const [px, py] of this.tipCells(x, y, size)) {
-      this.rawPx(L, px, py, rgba);
-      if (this.mirror) this.rawPx(L, w - 1 - px, py, rgba);
+      put(px, py);
+      if (this.mirror) put(w - 1 - px, py);
     }
+  },
+  /* 半透明的筆：疊在原本的顏色上。同一筆裡每一格只疊一次（_seen 記著），
+     來回塗同一個地方不會越塗越深——要更深就放開再畫一筆（跟 SAI、Procreate 一樣）。
+     橡皮擦（alpha 0）＝把那一格淡掉一些；編輯蒙版時＝往黑／白靠近一些。 */
+  inkPx(L, x, y, rgba) {
+    const w = L.px.width, h = L.px.height;
+    if (x < 0 || y < 0 || x >= w || y >= h) return;
+    if (!this.sel().allows(x, y)) return;
+    const p = y * w + x;
+    if (!this._seen || this._seen.length !== w * h) this._seen = new Uint8Array(w * h);
+    if (this._seen[p]) return;
+    this._seen[p] = 1;
+    const k = this.brushOpa;
+    if (this.maskMode && L.mask) {
+      const t = rgba[3] ? (rgba[0] + rgba[1] + rgba[2]) / 3 : 255;
+      L.mask[p] = L.mask[p] + (t - L.mask[p]) * k;
+      return;
+    }
+    const d = L.px.data, i = p * 4;
+    if (!rgba[3]) { d[i + 3] = d[i + 3] * (1 - k); return; }
+    const da = d[i + 3] / 255, oa = k + da * (1 - k);
+    d[i] = (rgba[0] * k + d[i] * da * (1 - k)) / oa;
+    d[i + 1] = (rgba[1] * k + d[i + 1] * da * (1 - k)) / oa;
+    d[i + 2] = (rgba[2] * k + d[i + 2] * da * (1 - k)) / oa;
+    d[i + 3] = oa * 255;
+  },
+  setBrushOpa(v) {
+    this.brushOpa = Math.max(.05, Math.min(1, v / 100));
+    const el = document.getElementById('pxOpaLab');
+    if (el) el.textContent = Math.round(this.brushOpa * 100);
+    const r = document.getElementById('pxOpaRng');
+    if (r && +r.value !== Math.round(this.brushOpa * 100)) r.value = Math.round(this.brushOpa * 100);
   },
   curTip() { return PX_TIP_BY[this.tip] || PX_TIPS[0]; },
   /* 筆尖蓋在 (x,y) 時真的會塗到的格子（已經扣掉網點、柔邊沒中的） */
@@ -1366,7 +1401,11 @@ const PixEd = {
     return `<label class="pxsize" title="筆刷大小"><span class="small">大小</span>
       <input type="range" id="pxBrushRng" min="0" max="${(PX_BRUSH_STEPS.length - 1) * 10}" step="1" value="${pxBrushIdx(this.brush) * 10}"
         oninput="PixEd.setBrush(PX_BRUSH_STEPS[Math.round(this.value / 10)], true)">
-      <span class="small pkstepv"><b id="pxBrushLab">${this.brush}</b>px</span></label>`;
+      <span class="small pkstepv"><b id="pxBrushLab">${this.brush}</b>px</span></label>
+      <label class="pxsize" title="筆刷不透明度：同一筆裡每一格只疊一次，要更深就再畫一筆"><span class="small">不透明</span>
+      <input type="range" id="pxOpaRng" min="5" max="100" step="1" value="${Math.round(this.brushOpa * 100)}"
+        oninput="PixEd.setBrushOpa(this.value)">
+      <span class="small pkstepv"><b id="pxOpaLab">${Math.round(this.brushOpa * 100)}</b>%</span></label>`;
   },
   /* 色環拖曳中會一直呼叫這個：只換「目前顏色」那幾格，不重畫面板也不重畫色環 */
   showColor(c) {
