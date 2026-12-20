@@ -63,6 +63,9 @@ function pxZoomStep(z, d, max) {
 }
 const pxZoomLabel = z => (z >= 1 ? String(z) : '1/' + Math.round(1 / z));
 const PX_BRUSH_MIN = 1, PX_BRUSH_MAX = 64;
+/* 筆刷滑桿的刻度：小的一格一格（像素畫最常用），大的跳著走，滑桿才不會擠在左邊一小段 */
+const PX_BRUSH_STEPS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 56, 64];
+const pxBrushIdx = n => { let k = 0; PX_BRUSH_STEPS.forEach((v, i) => { if (v <= n) k = i; }); return k; };
 
 /* ---------- 筆尖（像素筆刷集） ----------
    每種筆尖 = 形狀（方／圓）＋ 網點圖案 ＋ 要不要吃壓力 ＋ 要不要柔邊。
@@ -1226,10 +1229,19 @@ const PixEd = {
     if (!this._nav || !this.doc) return;
     this._nav.zoomTo(pxZoomStep(this.zoom || 1, d, PX_ZOOM_MAX));
   },
-  brushBy(d) {
-    this.brush = Math.max(PX_BRUSH_MIN, Math.min(PX_BRUSH_MAX, this.brush + d));
+  brushBy(d) { this.setBrush(this.brush + d); },
+  setBrush(n) {
+    this.brush = Math.max(PX_BRUSH_MIN, Math.min(PX_BRUSH_MAX, Math.round(n) || 1));
     const el = document.getElementById('pxBrushLab');
     if (el) el.textContent = this.brush;
+    const r = document.getElementById('pxBrushRng');
+    if (r && +r.value !== pxBrushIdx(this.brush)) r.value = pxBrushIdx(this.brush);
+  },
+  brushHTML() {
+    return `<label class="pxsize" title="筆刷大小"><span class="small">大小</span>
+      <input type="range" id="pxBrushRng" min="0" max="${PX_BRUSH_STEPS.length - 1}" step="1" value="${pxBrushIdx(this.brush)}"
+        oninput="PixEd.setBrush(PX_BRUSH_STEPS[this.value])">
+      <span class="small pkstepv"><b id="pxBrushLab">${this.brush}</b>px</span></label>`;
   },
   /* 色環拖曳中會一直呼叫這個：只換「目前顏色」那幾格，不重畫面板也不重畫色環 */
   showColor(c) {
@@ -1416,7 +1428,7 @@ const PixEd = {
               <i id="pxColDot" style="background:${this.color}"></i>
             </button>
             <b class="pxhead">筆刷</b>
-            ${PaintKit.stepper('大小', 'PixEd.brushBy', this.brush, 'px', 'pxBrushLab')}
+            ${this.brushHTML()}
             <button class="btn ghost sm pxtipbtn" id="pxTipBtn" onclick="PixEd.toggleTips()" title="筆尖">${this.tipBtnHTML()}</button>
             <button class="pxmore" onclick="PixEd.toggleMore()" title="更多">⋯</button>
           </div>

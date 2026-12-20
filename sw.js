@@ -1,5 +1,5 @@
 /* 離線也能開：先拿網路的（有更新馬上看到），斷網才用快取。改了檔案把 V 加一。 */
-const V = 'pixel-studio-v16';
+const V = 'pixel-studio-v17';
 const FILES = ['./', 'index.html', 'editor.css', 'app.css', 'Cubic_11.ttf',
   'js/paintkit.js', 'js/editor.js', 'js/assets.js', 'js/psd.js', 'furniture/data.js', 'js/app.js',
   'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'favicon.png'];

@@ -255,6 +255,12 @@
   .pkstep > .small{flex:none;white-space:nowrap}
   .pxctl .pkstep{flex-wrap:wrap;justify-content:center}
   .pkstepv{min-width:34px;text-align:center}
+  /* 筆刷大小滑桿：佔滿這一排，數字固定寬度才不會拉的時候跳來跳去 */
+  .pxsize{display:flex;align-items:center;gap:6px;flex:1 0 100%;min-width:0}
+  .pxsize > .small:first-child{flex:none;white-space:nowrap}
+  .pxsize input{flex:1 1 0;width:0;min-width:60px;margin:0;accent-color:var(--accent);height:24px}
+  .pxsize .pkstepv{flex:none;min-width:42px;text-align:right}
+  .pxctl .pxsize .pkstepv b{color:var(--accent)}
   .pxbot .pxnote{flex:1 0 100%;margin-top:2px}
   /* 電腦上不用浮層：把 .pxextra 攤平，裡面的東西直接變成這條的成員，
      再把縮放那組 order 拉到最前面（手機上它會整個變成 ⋯ 的浮層）。 */
@@ -284,6 +290,7 @@
     .pxctl{flex:1;min-width:120px;padding:4px}
     /* 色球和 ⋯ 併成一排、筆刷自己一排，跟左邊的工具列一樣兩排，看起來才齊 */
     .pxctl .pkstep{order:1;flex:1 0 100%;justify-content:center}
+    .pxctl .pxsize{order:1}
     .pxtool{padding:6px 5px;gap:0}
     .pxtool .pxi{width:19px;height:19px}
     .pxtool u{display:none}                /* 只留圖示，一排才塞得下 */
