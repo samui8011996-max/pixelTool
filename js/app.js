@@ -15,6 +15,11 @@ const DB_NAME = 'pixel_studio', DB_STORE = 'arts';
 const MAX_SIDE = 16384;   // 只擋瀏覽器 canvas 本身的上限，其他不限制
 const MAX_LAYERS = 20;
 const PREF_KEY = 'pixel_studio_prefs';
+/* 放在網站上的 PSD（files/ 資料夾）：作品集會多一張卡片，平板點一下就匯入。
+   注意：放在這裡的檔案任何人都能下載。 */
+const SITE_FILES = [
+  { nm: 'Renee_sea', src: 'files/Renee_sea.psd' },
+];
 
 const PALETTE = [
   '#F5EBE8', '#E8D8D4', '#B98983', '#8C2F3F', '#40141F',
@@ -298,6 +303,7 @@ const Gallery = {
       <button class="card newcard" onclick="Gallery.askNew()"><span>＋</span><b>新畫布</b></button>
       <button class="card newcard" onclick="Gallery.fromImage()"><span>🖼</span><b>從圖片開始</b></button>
       <button class="card newcard" onclick="Gallery.fromPsd()"><span>📚</span><b>匯入 PSD</b></button>
+      ${SITE_FILES.map((s, i) => `<button class="card newcard" onclick="Gallery.fromSite(${i})"><span>☁️</span><b>${escH(s.nm)}</b><span class="small">網站上的 PSD，點一下匯入</span></button>`).join('')}
       ${cards}`;
   },
 
@@ -308,9 +314,26 @@ const Gallery = {
     inp.type = 'file'; inp.accept = '.psd,.psb,image/vnd.adobe.photoshop';
     inp.onchange = async () => {
       const f = inp.files && inp.files[0]; if (!f) return;
+      this.importPsd(await f.arrayBuffer(), f.name || 'PSD');
+    };
+    inp.click();
+  },
+  /* 網站上放好的 PSD（SITE_FILES）：平板點一下就下載下來匯入 */
+  async fromSite(i) {
+    const s = SITE_FILES[i]; if (!s) return;
+    toast('下載中…');
+    let buf;
+    try {
+      const res = await fetch(s.src, { cache: 'no-cache' });
+      if (!res.ok) throw new Error(res.status);
+      buf = await res.arrayBuffer();
+    } catch (e) { toast('下載失敗，檢查一下網路'); return; }
+    this.importPsd(buf, s.nm);
+  },
+  async importPsd(buf, fname) {
       toast('讀取 PSD 中…');
       let r;
-      try { r = await PSD.read(await f.arrayBuffer()); }
+      try { r = await PSD.read(buf); }
       catch (e) { console.error(e); Dialog.open(`<h3>讀不了這個 PSD</h3><p class="small">${escH(e.message || e)}</p>
         <div class="dlgacts"><button class="btn" onclick="Dialog.close()">好</button></div>`); return; }
       if (r.w > MAX_SIDE || r.h > MAX_SIDE) { toast(`PSD 太大了（${r.w}×${r.h}），最大 ${MAX_SIDE}`); return; }
@@ -323,14 +346,12 @@ const Gallery = {
         B.px = flat.getContext('2d').getImageData(0, 0, r.w, r.h);
         layers = [B].concat(layers.slice(merged));
       }
-      const nm = (f.name || 'PSD').replace(/\.[^.]+$/, '').slice(0, 30);
+      const nm = String(fname).replace(/\.[^.]+$/, '').slice(0, 30);
       await this.createNew(layers, r.w, r.h, nm);
       const notes = [`${r.layers.length} 層`];
       if (merged) notes.push(`最底下 ${merged} 層合併成一層（上限 ${MAX_LAYERS} 層）`);
       if (r.skipped) notes.push(`${r.skipped} 層的混合模式這裡沒有，改成正常`);
       toast('匯入完成：' + notes.join('，'));
-    };
-    inp.click();
   },
   hide() { document.getElementById('gallery').style.display = 'none'; },
 

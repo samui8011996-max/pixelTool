@@ -243,4 +243,116 @@ const PSD = {
     }
     return P;
   },
+
+  /* ==========================================================================
+     寫 PSD：這個編輯器的圖層 → Photoshop 打得開的 .psd（8 位元 RGB）
+     保留：圖層名稱（中文用 luni）、顯示／隱藏、不透明度、混合模式、剪裁、蒙版。
+     每層只存「有畫到的範圍」，色版用 RLE 壓縮；最後附一張合併影像給不讀圖層的軟體看。
+     layers：底層在前（跟編輯器的順序一樣）；flat：合併好的 canvas。
+     ========================================================================== */
+  BLEND_OUT: { normal: 'norm', multiply: 'mul ', overlay: 'over', lighter: 'lddg' },
+
+  write(layers, W, H, flat) {
+    const parts = [];                     // 一段一段的 Uint8Array，最後接起來
+    let size = 0;
+    const put = a => { parts.push(a); size += a.length; };
+    const u8 = n => put(Uint8Array.of(n & 255));
+    const u16 = n => put(Uint8Array.of((n >> 8) & 255, n & 255));
+    const u32 = n => put(Uint8Array.of((n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255));
+    const str = s => put(Uint8Array.from(s, c => c.charCodeAt(0)));
+    /* 一個 Uint8Array 的大端序小工具（長度要先算好才能寫的那幾段用） */
+    const be = (n, k) => { const a = new Uint8Array(k); for (let i = k - 1; i >= 0; i--) { a[i] = n & 255; n = Math.floor(n / 256); } return a; };
+    const cat = arr => { let n = 0; for (const a of arr) n += a.length; const o = new Uint8Array(n); let p = 0; for (const a of arr) { o.set(a, p); p += a.length; } return o; };
+
+    /* PackBits 壓一列 */
+    const pack = (src, o, n) => {
+      const out = []; let i = 0;
+      while (i < n) {
+        let j = i + 1;
+        while (j < n && j - i < 128 && src[o + j] === src[o + i]) j++;
+        if (j - i >= 3) { out.push(257 - (j - i), src[o + i]); i = j; continue; }
+        j = i;
+        while (j < n && j - i < 128 && !(j + 2 < n && src[o + j] === src[o + j + 1] && src[o + j] === src[o + j + 2])) j++;
+        out.push(j - i - 1); for (let k = i; k < j; k++) out.push(src[o + k]);
+        i = j;
+      }
+      return out;
+    };
+    /* 一個色版（w×h 的平面）→ [壓縮方式 2B][每列長度表][資料] */
+    const rleChannel = (plane, w, h) => {
+      if (!w || !h) return Uint8Array.of(0, 0);
+      const rows = []; let total = 0;
+      for (let y = 0; y < h; y++) { const r = pack(plane, y * w, w); rows.push(r); total += r.length; }
+      const out = new Uint8Array(2 + h * 2 + total); out[1] = 1;
+      let p = 2;
+      for (const r of rows) { out[p++] = (r.length >> 8) & 255; out[p++] = r.length & 255; }
+      for (const r of rows) { out.set(r, p); p += r.length; }
+      return out;
+    };
+
+    /* ---- 每層：找出有畫到的範圍、拆成色版 ---- */
+    const recs = layers.map(L => {
+      const d = L.px.data;
+      let x0 = W, y0 = H, x1 = -1, y1 = -1;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        if (d[(y * W + x) * 4 + 3]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      }
+      const empty = x1 < 0;
+      if (empty) { x0 = y0 = 0; x1 = y1 = -1; }
+      const w = x1 - x0 + 1, h = y1 - y0 + 1, n = Math.max(0, w * h);
+      const R = new Uint8Array(n), G = new Uint8Array(n), B = new Uint8Array(n), A = new Uint8Array(n);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const s = ((y + y0) * W + x + x0) * 4, t = y * w + x;
+        R[t] = d[s]; G[t] = d[s + 1]; B[t] = d[s + 2]; A[t] = d[s + 3];
+      }
+      const ch = [[-1, rleChannel(A, w, h)], [0, rleChannel(R, w, h)], [1, rleChannel(G, w, h)], [2, rleChannel(B, w, h)]];
+      if (L.mask) ch.push([-2, rleChannel(L.mask, W, H)]);      // 蒙版存整張畫布大小
+      return { L, top: y0, left: x0, bottom: y0 + Math.max(0, h), right: x0 + Math.max(0, w), ch };
+    });
+
+    /* ---- 圖層記錄 ---- */
+    const recBytes = recs.map(r => {
+      const L = r.L, a = [];
+      a.push(be(r.top, 4), be(r.left, 4), be(r.bottom, 4), be(r.right, 4), be(r.ch.length, 2));
+      for (const [id, data] of r.ch) a.push(be(id & 0xffff, 2), be(data.length, 4));
+      a.push(Uint8Array.from('8BIM' + (PSD.BLEND_OUT[L.blend] || 'norm'), c => c.charCodeAt(0)));
+      a.push(Uint8Array.of(Math.round((L.o == null ? 1 : L.o) * 255), L.clip ? 1 : 0, L.v === false ? 2 : 0, 0));
+      /* 額外資料：蒙版、混合範圍、名稱、Unicode 名稱 */
+      const ex = [];
+      ex.push(L.mask ? cat([be(20, 4), be(0, 4), be(0, 4), be(H, 4), be(W, 4), Uint8Array.of(255, 0, 0, 0)]) : be(0, 4));
+      ex.push(be(0, 4));
+      const nm = String(L.nm || '圖層');
+      const ascii = Array.from(nm).map(c => (c.charCodeAt(0) < 128 ? c : '_')).join('').slice(0, 255);
+      const pn = new Uint8Array(Math.ceil((ascii.length + 1) / 4) * 4); pn[0] = ascii.length;
+      for (let i = 0; i < ascii.length; i++) pn[i + 1] = ascii.charCodeAt(i);
+      ex.push(pn);
+      const uni = new Uint8Array(4 + nm.length * 2); uni.set(be(nm.length, 4), 0);
+      for (let i = 0; i < nm.length; i++) { uni[4 + i * 2] = nm.charCodeAt(i) >> 8; uni[5 + i * 2] = nm.charCodeAt(i) & 255; }
+      const uniPad = uni.length % 2 ? cat([uni, Uint8Array.of(0)]) : uni;
+      ex.push(Uint8Array.from('8BIMluni', c => c.charCodeAt(0)), be(uniPad.length, 4), uniPad);
+      const exb = cat(ex);
+      a.push(be(exb.length, 4), exb);
+      return cat(a);
+    });
+    const chanBytes = cat(recs.flatMap(r => r.ch.map(c => c[1])));
+    let layerInfo = cat([be((-recs.length) & 0xffff, 2), ...recBytes, chanBytes]);
+    if (layerInfo.length % 4) layerInfo = cat([layerInfo, new Uint8Array(4 - (layerInfo.length % 4))]);
+    const lmInfo = cat([be(layerInfo.length, 4), layerInfo, be(0, 4)]);   // 最後的 0 = 沒有全域蒙版
+
+    /* ---- 檔頭 ---- */
+    str('8BPS'); u16(1); put(new Uint8Array(6)); u16(4); u32(H); u32(W); u16(8); u16(3);
+    u32(0);                 // 色彩模式資料
+    u32(0);                 // 影像資源
+    u32(lmInfo.length); put(lmInfo);
+
+    /* ---- 合併影像（RLE：先放全部色版的列長度表，再放資料） ---- */
+    const fd = flat.getContext('2d').getImageData(0, 0, W, H).data;
+    const planes = [0, 1, 2, 3].map(c => { const p = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) p[i] = fd[i * 4 + c]; return p; });
+    const rows = planes.map(pl => { const rs = []; for (let y = 0; y < H; y++) rs.push(pack(pl, y * W, W)); return rs; });
+    u16(1);
+    for (const rs of rows) for (const r of rs) u16(r.length);
+    for (const rs of rows) for (const r of rs) put(Uint8Array.from(r));
+
+    return cat(parts);
+  },
 };

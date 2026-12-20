@@ -77,7 +77,8 @@ const PxAssets = {
           <div style="display:flex;gap:6px">
             <button class="btn sm" style="flex:1" onclick="PxAssets.exportArt(1)">原尺寸 ${d.w}×${d.h}</button>
             <button class="btn sm" style="flex:1" onclick="PxAssets.exportArt(0)">放大存（${this.bigScale()} 倍）</button>
-          </div>`);
+          </div>
+          <button class="btn sm" style="width:100%;margin-top:6px" onclick="PxAssets.exportPsd()">存成 PSD（保留圖層，可用 Photoshop 開）</button>`);
       });
   },
   show(html) {
@@ -179,8 +180,21 @@ const PxAssets = {
     const name = `${base}_${k > 1 ? k + 'x_' : ''}${Date.now().toString(36)}.png`;
     out.toBlob(b => { if (b) this.saveBlob(b, name); else toast('匯出失敗'); }, 'image/png');
   },
+  /* 存成 PSD：每一層照原樣（名稱、隱藏、不透明度、混合模式、剪裁、蒙版） */
+  exportPsd() {
+    const d = PixEd.doc; if (!d) return;
+    toast('PSD 產生中…');
+    setTimeout(() => {                                  // 先讓提示畫出來，大圖要算一下
+      try {
+        const flat = PixEd.flatten(d.list(), d.w, d.h);
+        const bytes = PSD.write(d.list(), d.w, d.h, flat);
+        const base = String(d.nm || '作品').replace(/[\\/:*?"<>|\s]/g, '');
+        this.saveBlob(new Blob([bytes], { type: 'image/vnd.adobe.photoshop' }), `${base}_${Date.now().toString(36)}.psd`);
+      } catch (e) { console.error(e); toast('PSD 產生失敗'); }
+    }, 30);
+  },
   async saveBlob(blob, name) {
-    const file = new File([blob], name, { type: 'image/png' });
+    const file = new File([blob], name, { type: blob.type || 'image/png' });
     const touch = matchMedia('(pointer:coarse)').matches;
     if (touch && navigator.canShare && navigator.canShare({ files: [file] })) {
       try { await navigator.share({ files: [file], title: name }); return; }
