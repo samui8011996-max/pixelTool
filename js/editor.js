@@ -76,8 +76,6 @@ const pxDens = k => (x, y) => PX_BAYER[(y & 3) * 4 + (x & 3)] < k;           // 
 const PX_TIPS = [
   { id: 'sq',    nm: '方頭',     round: false },
   { id: 'rd',    nm: '圓頭',     round: true },
-  { id: 'pr',    nm: '壓感',     round: true, press: true },
-  { id: 'prs',   nm: '壓感柔邊', round: true, press: true, soft: true },
   { id: 'soft',  nm: '柔邊網點', round: true, soft: true },
   { id: 'd2',    nm: '稀點',     round: true, pat: pxDens(2) },
   { id: 'd4',    nm: '格點',     round: true, pat: (x, y) => !(x & 1) && !(y & 1) },
@@ -391,6 +389,7 @@ const PixEd = {
     return this.hist().begin({ ly: this.doc.cur() });
   },
   finish() {
+    this._sc = null;
     this.hist().end();
     this.doc.commit();
     this.draw();
@@ -405,7 +404,40 @@ const PixEd = {
     this.refreshLayers();
   },
   /* 把畫到一半、還沒收筆的那一筆丟掉（第二根手指落下改成平移時用） */
-  revertStroke() { this.hist().cancel(); this.draw(); },
+  revertStroke() { this._sc = null; this.drawing = false; this.hist().cancel(); this.draw(); },
+
+  /* ---------- 畫的時候不卡、不閃 ----------
+     一筆開始時：目前這層「下面所有層」和「上面所有層」各壓成一張快取，
+     這層自己放在一張離屏 canvas。畫的過程中每楨只要：
+       下面那張 + 這層（只更新筆畫動到的那一小塊）+ 上面那張
+     而不是 20 層全部重新疊。收筆時丟掉快取、正常整張畫一次。
+     這層有蒙版／剪裁、或上面那層剪裁到這層，就不走快取（照舊整張疊，結果才對）。 */
+  _dirtyAdd(x0, y0, x1, y1) {
+    const r = this._dirty;
+    if (!r) { this._dirty = [x0, y0, x1, y1]; return; }
+    r[0] = Math.min(r[0], x0); r[1] = Math.min(r[1], y0); r[2] = Math.max(r[2], x1); r[3] = Math.max(r[3], y1);
+  },
+  cacheStroke() {
+    this._sc = null; this._dirty = null;
+    const d = this.doc, a = d.list(), ci = d.cur(), L = a[ci];
+    if (!L || L.mask || L.clip || (a[ci + 1] && a[ci + 1].clip)) return;
+    const above = a.slice(ci + 1);
+    const mk = () => { const c = document.createElement('canvas'); c.width = d.w; c.height = d.h; return c; };
+    const cur = mk();
+    cur.getContext('2d').putImageData(L.px, 0, 0);
+    this._sc = {
+      below: ci > 0 ? this.flatten(a.slice(0, ci), d.w, d.h) : null,
+      /* 上面的層都是「正常」模式才能先壓成一張；有特殊混合模式就每楨照舊一層層疊 */
+      above: above.every(x => !x.v || ((x.blend || 'normal') === 'normal' && !x.mask && !x.clip)) && above.length
+        ? this.flatten(above, d.w, d.h) : null,
+      aboveList: above, cur, L,
+    };
+  },
+  /* 一楨最多畫一次（Apple Pencil 一秒會送 120～240 次移動） */
+  drawSoon() {
+    if (this._raf) return;
+    this._raf = requestAnimationFrame(() => { this._raf = 0; this.draw(); });
+  },
 
   sel() {
     if (!this._sel) {
@@ -519,6 +551,9 @@ const PixEd = {
   setPx(x, y, rgba, size) {
     const L = this.curLayer(); if (!L) return;
     const w = L.px.width;
+    const n = Math.max(1, size || this.brush);
+    this._dirtyAdd(x - n, y - n, x + n, y + n);
+    if (this.mirror) this._dirtyAdd(w - 1 - x - n, y - n, w - 1 - x + n, y + n);
     for (const [px, py] of this.tipCells(x, y, size)) {
       this.rawPx(L, px, py, rgba);
       if (this.mirror) this.rawPx(L, w - 1 - px, py, rgba);
@@ -539,10 +574,8 @@ const PixEd = {
     return out;
   },
   /* 壓感：Apple Pencil／繪圖板照壓力；滑鼠和手指沒有壓力，就用滿的筆刷大小 */
-  pressSize(e) {
-    if (!this.curTip().press || e.pointerType !== 'pen' || !e.pressure) return this.brush;
-    return Math.max(1, Math.round(this.brush * Math.min(1, e.pressure * 1.25)));
-  },
+  /* 不吃筆壓：粗細一律照「大小」（像素畫要每一筆都一樣粗） */
+  pressSize() { return this.brush; },
   setTip(id) {
     this.tip = id;
     const b = document.getElementById('pxTipBtn');
@@ -1591,14 +1624,40 @@ const PixEd = {
     /* 一層一層疊上去。每層都 putImageData 到同一塊離屏再放大貼，
        省得每層都留一張跟畫布一樣大的 canvas。 */
     const s = this.scratch(d.w, d.h), sg = s.getContext('2d');
-    for (let i = 0; i < a.length; i++) {
-      const L = a[i];
-      if (!L.v || L.o <= 0) continue;
-      sg.clearRect(0, 0, d.w, d.h);
-      this.putLayer(sg, L, d.w, d.h, a[i - 1]);
-      g.globalAlpha = L.o;
-      g.globalCompositeOperation = this.blendOf(L);
-      g.drawImage(s, 0, 0, d.w, d.h, 0, 0, cvs.width, cvs.height);
+    const sc = this._sc;
+    if (sc && sc.L === a[d.cur()]) {
+      /* 畫到一半：下面一張＋這層＋上面一張 */
+      if (this._dirty) {
+        const r = this._dirty, x0 = Math.max(0, r[0]), y0 = Math.max(0, r[1]);
+        const x1 = Math.min(d.w - 1, r[2]), y1 = Math.min(d.h - 1, r[3]);
+        if (x1 >= x0 && y1 >= y0) sc.cur.getContext('2d').putImageData(sc.L.px, 0, 0, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+        this._dirty = null;
+      }
+      if (sc.below) g.drawImage(sc.below, 0, 0, d.w, d.h, 0, 0, cvs.width, cvs.height);
+      if (sc.L.v && sc.L.o > 0) {
+        g.globalAlpha = sc.L.o; g.globalCompositeOperation = this.blendOf(sc.L);
+        g.drawImage(sc.cur, 0, 0, d.w, d.h, 0, 0, cvs.width, cvs.height);
+        g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+      }
+      if (sc.above) g.drawImage(sc.above, 0, 0, d.w, d.h, 0, 0, cvs.width, cvs.height);
+      else for (let i = 0; i < sc.aboveList.length; i++) {
+        const L = sc.aboveList[i];
+        if (!L.v || L.o <= 0) continue;
+        sg.clearRect(0, 0, d.w, d.h);
+        this.putLayer(sg, L, d.w, d.h, i ? sc.aboveList[i - 1] : sc.L);
+        g.globalAlpha = L.o; g.globalCompositeOperation = this.blendOf(L);
+        g.drawImage(s, 0, 0, d.w, d.h, 0, 0, cvs.width, cvs.height);
+      }
+    } else {
+      for (let i = 0; i < a.length; i++) {
+        const L = a[i];
+        if (!L.v || L.o <= 0) continue;
+        sg.clearRect(0, 0, d.w, d.h);
+        this.putLayer(sg, L, d.w, d.h, a[i - 1]);
+        g.globalAlpha = L.o;
+        g.globalCompositeOperation = this.blendOf(L);
+        g.drawImage(s, 0, 0, d.w, d.h, 0, 0, cvs.width, cvs.height);
+      }
     }
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
@@ -1711,7 +1770,7 @@ const PixEd = {
     /* iPad：Apple Pencil 一碰到畫布就自動進「只用筆畫」——
        之後手指單指拖是移動畫面、不會畫到東西，手掌壓著也不會亂畫。
        用過筆的那一刻才切，沒有筆的人照舊用手指畫。 */
-    let penDown = false;
+    let penDown = false, penAt = 0;   // penAt：最後一次用筆的時間
     let hold = null;            // 單指按住取色的計時
     const dropHold = () => { if (hold) { clearTimeout(hold.t); hold = null; } };
     /* 手指一動、第二根手指落下、放開，都取消「按住取色」 */
@@ -1724,19 +1783,22 @@ const PixEd = {
     cvs.addEventListener('pointerdown', e => {
       if (!this.doc) return;
       if (e.pointerType === 'pen') {
-        penDown = true;
+        penDown = true; penAt = Date.now();
+        if (hold) { clearTimeout(hold.t); hold = null; }
         if (nav.busy) nav.drop();
       } else if (e.pointerType === 'touch' && this.pencilOnly) {
         if (penDown || nav.busy) return;       // 筆在畫的時候手掌碰到：不理它
+        /* 手掌（接觸面大）、剛放下筆 1.5 秒內的觸碰，都不當成「按住取色」 */
+        const palm = (e.width || 0) > 30 || (e.height || 0) > 30 || Date.now() - penAt < 1500;
         /* 單指按住不動＝取色（Procreate 的「觸控並按住」） */
         clearTimeout(hold && hold.t);
         const p0 = at(e);
-        hold = p0 && { id: e.pointerId, x: e.clientX, y: e.clientY, t: setTimeout(() => {
-          if (!hold) return;
+        hold = p0 && !palm && { id: e.pointerId, x: e.clientX, y: e.clientY, t: setTimeout(() => {
+          if (!hold || penDown || Date.now() - penAt < 1500) { hold = null; return; }
           hold = null;
           this.pickAt(p0[0], p0[1]);
           toast('取色：' + this.color);
-        }, 500) };
+        }, 600) };
         nav.grab(e);                            // 單指＝移動畫面；第二指落下照樣縮放
         return;
       }
@@ -1773,9 +1835,11 @@ const PixEd = {
       if (!L || !L.v) { toast('這層是隱藏的'); return; }
       if (!this.begin()) return;
       down = true; start = p;
+      this.drawing = true;
+      this.cacheStroke();
       lineNow = this.line || e.shiftKey;
       if (lineNow) { this.draw([p]); return; }
-      this.setPx(p[0], p[1], ink(), this.pressSize(e)); this.draw();
+      this.setPx(p[0], p[1], ink(), this.pressSize(e)); this.drawSoon();
     });
 
     cvs.addEventListener('pointermove', e => {
@@ -1820,16 +1884,16 @@ const PixEd = {
       }
       if (!down) return;
       const p = at(e); if (!p) return;
-      if (lineNow) { this.draw(linePixels(start[0], start[1], p[0], p[1])); return; }
+      if (lineNow) { const a0 = start, a1 = p; this._linePrev = linePixels(a0[0], a0[1], a1[0], a1[1]); if (!this._raf) this._raf = requestAnimationFrame(() => { this._raf = 0; this.draw(this._linePrev); }); return; }
       /* 滑得快的時候兩次事件之間會跳好幾格，補一條線才不會畫成虛線 */
       const sz = this.pressSize(e);
       for (const [x, y] of linePixels(start[0], start[1], p[0], p[1])) this.setPx(x, y, ink(), sz);
       start = p;
-      this.draw();
+      this.drawSoon();
     });
 
     const up = e => {
-      if (e.pointerType === 'pen') penDown = false;
+      if (e.pointerType === 'pen') { penDown = false; penAt = Date.now(); }
       else if (e.pointerType === 'touch' && this.pencilOnly) return;
       if (moving) {
         this.stampSel(moving.m, moving.dx, moving.dy);
@@ -1876,6 +1940,8 @@ const PixEd = {
         for (const [x, y] of linePixels(start[0], start[1], p[0], p[1])) this.setPx(x, y, ink());
       }
       down = false; start = null; lineNow = false;
+      this.drawing = false;
+      if (this._raf) { cancelAnimationFrame(this._raf); this._raf = 0; }
       this.finish();              // 一筆一存：門面那邊下一楨就會換成新的圖
     };
     cvs.addEventListener('pointerup', up);

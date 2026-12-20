@@ -147,7 +147,9 @@ const Studio = {
 
   queueSave() {
     clearTimeout(this._saveT);
-    this._saveT = setTimeout(() => this.saveNow(), 600);
+    /* 停筆 2 秒才存（大圖存一次要複製全部圖層，畫一筆存一次會卡）；筆還在畫就再等 */
+    const tick = () => { if (PixEd.drawing) { this._saveT = setTimeout(tick, 1000); return; } this.saveNow(); };
+    this._saveT = setTimeout(tick, 2000);
   },
   async saveNow() {
     clearTimeout(this._saveT); this._saveT = null;
