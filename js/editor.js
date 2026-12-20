@@ -142,6 +142,7 @@ const PX_TOOLS = [
   ['smudge', 'smudge', '塗抹'],
   ['grad',   'grad',   '漸層'],
   ['sel',    'select', '選取'],
+  ['move',   'move',   '移動'],
 ];
 
 const PixEd = {
@@ -403,6 +404,7 @@ const PixEd = {
   },
   /* 所有會動到像素的動作都從這裡起頭，鎖住的層擋在這裡就好 */
   begin() {
+    this._baseOk = false;          // 要改像素了：存起來的「疊好的圖」不能再拿來用
     const L = this.curLayer();
     if (this.locked(L)) { toast('這層鎖住了，先按鎖打開'); return false; }
     return this.hist().begin({ ly: this.doc.cur() });
@@ -984,10 +986,48 @@ const PixEd = {
     s.each((x, y) => this.rawPx(L, x, y, [0, 0, 0, 0]));   // 原地清空
     return { x: r.x, y: r.y, w: r.w, h: r.h, buf, base: L.px.data.slice() };
   },
+  /* 整層一起搬（移動工具、沒有選取的時候）：從搬之前的樣子 orig 整塊平移 (dx, dy)。
+     搬出畫布的部分就沒了（跟 SAI 一樣）；拖回來之前都還留在 orig 裡，所以拖出去再拖回來不會掉。
+     編輯蒙版時搬的是蒙版。 */
+  shiftArr(arr, orig, bpp, dx, dy, fill) {
+    const w = this.doc.w, h = this.doc.h;
+    arr.fill(fill || 0);
+    const x0 = Math.max(0, -dx), x1 = Math.min(w, w - dx);
+    if (x1 <= x0) return;
+    for (let y = 0; y < h; y++) {
+      const ty = y + dy; if (ty < 0 || ty >= h) continue;
+      arr.set(orig.subarray((y * w + x0) * bpp, (y * w + x1) * bpp), (ty * w + x0 + dx) * bpp);
+    }
+  },
+  layerArr() {
+    const L = this.curLayer(); if (!L) return null;
+    return (this.maskMode && L.mask) ? { arr: L.mask, bpp: 1, fill: 255 } : { arr: L.px.data, bpp: 4, fill: 0 };
+  },
+  /* 方向鍵推一下：有選取推選取裡的東西（框也跟著走），沒有就整層推 */
+  nudge(dx, dy) {
+    const L = this.curLayer();
+    if (!L || !L.v) { toast('這層是隱藏的'); return; }
+    if (this.sel().has()) {
+      const m = this.liftSel(); if (!m) return;
+      this.stampSel(m, dx, dy);
+      this.sel().shift(dx, dy);
+      this.finish();
+      return;
+    }
+    const t = this.layerArr(); if (!t) return;
+    if (!this.begin()) return;
+    this.shiftArr(t.arr, t.arr.slice(), t.bpp, dx, dy, t.fill);
+    this.finish();
+  },
   /* 把拿起來的那塊蓋到位移後的位置（先把整層倒回拿起來之後的樣子） */
   stampSel(m, dx, dy) {
     const L = this.curLayer(); if (!L) return;
     const d = this.doc, out = L.px.data;
+    /* 畫面只要更新「上一次蓋的地方」和「這次要蓋的地方」 */
+    const pdx = m.pdx || 0, pdy = m.pdy || 0;
+    this._dirtyAdd(m.x + Math.min(pdx, dx), m.y + Math.min(pdy, dy), m.x + m.w + Math.max(pdx, dx), m.y + m.h + Math.max(pdy, dy));
+    this._dirtyAdd(m.x, m.y, m.x + m.w, m.y + m.h);
+    m.pdx = dx; m.pdy = dy;
     out.set(m.base);
     for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
       const bi = (y * m.w + x) * 4;
@@ -1062,7 +1102,15 @@ const PixEd = {
     this._keys = e => {
       if (!this.doc) return;
       const tag = e.target && e.target.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;    // 拉桿、輸入框裡不要搶
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;    // 拉桿、輸入框裡不要搶
+      /* 移動工具：方向鍵一次推 1 格，壓著 Shift 推 8 格 */
+      const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+      if (this.tool === 'move' && arrows[e.key] && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        const n = e.shiftKey ? 8 : 1;
+        this.nudge(arrows[e.key][0] * n, arrows[e.key][1] * n);
+        return;
+      }
       if (!e.ctrlKey && !e.metaKey) return;
       const k = (e.key || '').toLowerCase();
       if (k === 'c') { e.preventDefault(); this.copy(); }
@@ -1418,6 +1466,9 @@ const PixEd = {
         ? '按住沿著形狀繞一圈圈起來；從圈裡面拖，就把圈住的東西整塊搬走。'
         : '拉一個方框把東西框起來；從框裡面拖，就把框住的東西整塊搬走。';
       case 'bucket': return '點一下，把連在一起的同色區域一次填成現在的顏色。';
+      case 'move': return this.sel().has()
+        ? '拖曳：把選取的那塊整塊搬走（不管從哪裡按下去）。方向鍵一次推 1 格，Shift＋方向鍵 8 格。'
+        : '拖曳：整層一起搬（這一層所有東西）。有選取的話只搬選取的那塊。方向鍵一次推 1 格，Shift＋方向鍵 8 格。';
       case 'smudge': return this.smudgeKind === 'blur'
         ? '在要柔化的地方來回塗，顏色會互相暈開。大小看「大小」，強度看下面的拉桿。'
         : '像手指推顏料：從一個顏色往另一個顏色拖，把顏色帶過去。';
@@ -1883,7 +1934,40 @@ const PixEd = {
     }
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
-
+    /* 疊好的圖存一份：拉選取框、套索、色塊預覽這些「只是上面多畫幾條線」的時候，
+       直接拿這張貼上去就好，不用 20 層重疊一次（以前選取會卡就是這個）。
+       畫到一半（走快取那條路）不存，那時候用不到。 */
+    if (!sc || sc.L !== a[d.cur()]) {
+      let b = this._base;
+      if (!b) b = this._base = document.createElement('canvas');
+      if (b.width !== cvs.width || b.height !== cvs.height) { b.width = cvs.width; b.height = cvs.height; }
+      const bg = b.getContext('2d');
+      bg.clearRect(0, 0, b.width, b.height);
+      bg.drawImage(cvs, 0, 0);
+      this._baseOk = true;
+    }
+    this._overlay(g, z, preview, trail);
+  },
+  /* 只重畫上面那層線（選取框、套索、色塊預覽…），底下用存好的圖。
+     存好的圖不能用（剛改過像素、換過大小）就老實整張重畫。 */
+  drawOverlay(preview, trail) {
+    const cvs = document.getElementById('pxCv'); if (!cvs || !this.doc) return;
+    const b = this._base;
+    if (!this._baseOk || !b || b.width !== cvs.width || b.height !== cvs.height) { this.draw(preview, trail); return; }
+    const g = cvs.getContext('2d');
+    g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    g.clearRect(0, 0, cvs.width, cvs.height);
+    g.drawImage(b, 0, 0);
+    this._overlay(g, this._zb || 1, preview, trail);
+  },
+  /* 一楨最多一次 */
+  overlaySoon(preview, trail) {
+    this._ovArgs = [preview, trail];
+    if (this._ovRaf) return;
+    this._ovRaf = requestAnimationFrame(() => { this._ovRaf = 0; const v = this._ovArgs; this.drawOverlay(v[0], v[1]); });
+  },
+  _overlay(g, z, preview, trail) {
+    const d = this.doc, cvs = g.canvas;
     /* 直線拖曳中的預覽 */
     if (preview) {
       g.globalAlpha = .55;
@@ -1928,7 +2012,8 @@ const PixEd = {
       g.beginPath(); g.moveTo(cvs.width / 2, 0); g.lineTo(cvs.width / 2, cvs.height); g.stroke();
       g.lineWidth = 1;
     }
-    this.sel().draw(g, z);
+    if (this._selOff) { g.save(); g.translate(this._selOff[0] * z, this._selOff[1] * z); this.sel().draw(g, z); g.restore(); }
+    else this.sel().draw(g, z);
     if (trail) this.sel().drawTrail(g, z, trail);
   },
 
@@ -1944,6 +2029,7 @@ const PixEd = {
     let moving = null;          // 正在搬動選取的內容
     let shapeStart = null;      // 色塊拖曳的起點
     let grad = null;            // 漸層拖曳中 {a, b, orig}
+    let shifting = null;        // 移動工具整層搬動中 {arr, orig, bpp, fill, ox, oy, dx, dy}
 
     /* 縮放/平移全交給 PaintKit（兩指拖=移動、兩指開合=縮放、Ctrl+滾輪=縮放）。
        要先掛它、再掛下面畫圖用的事件，順序對了 nav.busy 才讀得到。 */
@@ -1974,8 +2060,9 @@ const PixEd = {
       resize: z => this.resize(z),
       onGesture: () => {
         if (down) { this.revertStroke(); down = false; start = null; lineNow = false; }
-        if (moving) { this.revertStroke(); moving = null; }
+        if (moving) { this._selOff = null; this.revertStroke(); moving = null; }
         if (grad) { this.revertStroke(); grad = null; }
+        if (shifting) { this.revertStroke(); shifting = null; }
         selAnchor = null; lasso = null;
         shapeStart = null; this._shapePreview = null;
       },
@@ -2048,9 +2135,9 @@ const PixEd = {
            從外面按下去才是重新框一塊。 */
         if (this.sel().has() && this.sel().allows(p[0], p[1])) {
           const m = this.liftSel();
-          if (m) { moving = { m, ox: p[0], oy: p[1], dx: 0, dy: 0 }; this.draw(); return; }
+          if (m) { moving = { m, ox: p[0], oy: p[1], dx: 0, dy: 0 }; this.drawing = true; this.cacheStroke(); this.stampSel(m, 0, 0); this.draw(); return; }
         }
-        if (this.selMode === 'lasso') { lasso = [p]; this.draw(null, lasso); }
+        if (this.selMode === 'lasso') { lasso = [p]; this.drawOverlay(null, lasso); }
         else { selAnchor = p; this.sel().set({ x: p[0], y: p[1], w: 1, h: 1 }); }
         return;
       }
@@ -2059,7 +2146,24 @@ const PixEd = {
         if (!L || !L.v) { toast('這層是隱藏的'); return; }
         shapeStart = p;
         this._shapePreview = this.shapePixels(p[0], p[1], p[0], p[1], this.shapeKind, this.shapeFill, false);
-        this.draw();
+        this.drawOverlay();
+        return;
+      }
+      /* 移動工具（SAI 那種）：有選取 → 從哪裡按下去都是搬選取的那塊；沒有 → 整層一起搬 */
+      if (this.tool === 'move') {
+        const L = this.curLayer();
+        if (!L || !L.v) { toast('這層是隱藏的'); return; }
+        if (this.sel().has()) {
+          const m = this.liftSel();
+          if (!m) { toast('選取的地方是空的，沒東西好搬'); return; }
+          moving = { m, ox: p[0], oy: p[1], dx: 0, dy: 0 };
+          this.drawing = true; this.cacheStroke(); this.stampSel(m, 0, 0); this.draw();
+          return;
+        }
+        const t = this.layerArr(); if (!t) return;
+        if (!this.begin()) return;
+        shifting = { ...t, orig: t.arr.slice(), ox: p[0], oy: p[1], dx: 0, dy: 0 };
+        this.drawing = true; this.cacheStroke();
         return;
       }
       if (this.tool === 'grad') {
@@ -2092,11 +2196,23 @@ const PixEd = {
       if (nav.busy && e.pointerType !== 'pen') return;
       if (e.pointerType === 'touch' && this.pencilOnly) return;
       if (moving) {
-        const p = at(e); if (!p) return;
-        moving.dx = p[0] - moving.ox;
-        moving.dy = p[1] - moving.oy;
-        this.stampSel(moving.m, moving.dx, moving.dy);
-        this.draw();
+        const p = clampPt(e); if (!p) return;
+        const dx = p[0] - moving.ox, dy = p[1] - moving.oy;
+        if (dx === moving.dx && dy === moving.dy) return;      // 同一格不用重蓋
+        moving.dx = dx; moving.dy = dy;
+        this._selOff = [dx, dy];                     // 虛線框跟著東西一起走
+        this.stampSel(moving.m, dx, dy);
+        this.drawSoon();
+        return;
+      }
+      if (shifting) {
+        const q = this.toDoc(e.clientX, e.clientY);
+        const dx = Math.floor(q[0]) - shifting.ox, dy = Math.floor(q[1]) - shifting.oy;
+        if (dx === shifting.dx && dy === shifting.dy) return;
+        shifting.dx = dx; shifting.dy = dy;
+        this.shiftArr(shifting.arr, shifting.orig, shifting.bpp, dx, dy, shifting.fill);
+        this._dirtyAdd(0, 0, this.doc.w, this.doc.h);
+        this.drawSoon();
         return;
       }
       /* 沒在拖的時候：游標滑到選取範圍裡面就換成「可以搬」的樣子。
@@ -2113,13 +2229,15 @@ const PixEd = {
         const last = lasso[lasso.length - 1];
         if (last[0] === p[0] && last[1] === p[1]) return;     // 同一格就不用記第二次
         lasso.push(p);
-        this.draw(null, lasso);
+        this.overlaySoon(null, lasso);
         return;
       }
       if (selAnchor) {
         const p = clampPt(e); if (!p) return;
         this.sel().drag(selAnchor, p);
-        this.draw(); this.refreshBar();
+        this.overlaySoon();
+        /* 拖的時候只換提示那行字；整排按鈕放開再重畫 */
+        const h = document.getElementById('pxHint'); if (h) h.textContent = this.sel().text();
         return;
       }
       if (grad) {
@@ -2134,7 +2252,7 @@ const PixEd = {
       if (shapeStart) {
         const p = clampPt(e); if (!p) return;
         this._shapePreview = this.shapePixels(shapeStart[0], shapeStart[1], p[0], p[1], this.shapeKind, this.shapeFill, e.shiftKey);
-        this.draw();
+        this.overlaySoon();
         return;
       }
       if (!down) return;
@@ -2159,8 +2277,18 @@ const PixEd = {
       else if (e.pointerType === 'touch' && this.pencilOnly) return;
       if (moving) {
         this.stampSel(moving.m, moving.dx, moving.dy);
+        this._selOff = null;
         if (moving.dx || moving.dy) this.sel().shift(moving.dx, moving.dy);   // 框跟著走
         moving = null;
+        this.drawing = false;
+        if (this._raf) { cancelAnimationFrame(this._raf); this._raf = 0; }
+        this.finish();
+        return;
+      }
+      if (shifting) {
+        shifting = null;
+        this.drawing = false;
+        if (this._raf) { cancelAnimationFrame(this._raf); this._raf = 0; }
         this.finish();
         return;
       }

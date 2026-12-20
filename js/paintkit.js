@@ -82,6 +82,7 @@ const PaintKit = {
     mask:     '<rect x="2.5" y="3.5" width="11" height="9"/><path d="M8 3.5v9"/><path d="M8 3.5h5.5v9H8z" fill="currentColor" stroke="none" opacity=".55"/>',
     clip:     '<path d="M8 2.5v5.5"/><path d="M5.5 5.5L8 8l2.5-2.5"/><rect x="3" y="10" width="10" height="3.5"/>',
     lock:     '<rect x="3.5" y="7" width="9" height="6.5" rx="1"/><path d="M5.6 7V5.1a2.4 2.4 0 014.8 0V7"/>',
+    move:     '<path d="M8 1.5v13M1.5 8h13"/><path d="M6 3.5l2-2 2 2M6 12.5l2 2 2-2M3.5 6l-2 2 2 2M12.5 6l2 2-2 2"/>',
     rotl:     '<path d="M4.5 6.5A5 5 0 1 1 3 10"/><path d="M2 3.5v3.5h3.5"/>',
     rotr:     '<path d="M11.5 6.5A5 5 0 1 0 13 10"/><path d="M14 3.5v3.5h-3.5"/>',
     trash:    '<path d="M2.5 4.5h11"/><path d="M6 4.5V2.5h4v2"/><path d="M4 4.5l.8 9h6.4l.8-9"/>',
