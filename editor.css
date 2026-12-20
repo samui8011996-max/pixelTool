@@ -93,6 +93,8 @@
     background:var(--paper2);border:2px solid var(--line);
     font-size:11px;font-weight:700;color:var(--ink2);white-space:nowrap}
   .pxmode .pxi{width:14px;height:14px}
+  .pxrot{min-width:44px;font-variant-numeric:tabular-nums}
+  .pxrot.on{color:var(--accent);border-color:var(--accent)}
   /* 漸層終點色的小色塊（透明時是棋盤格）、塗抹強度拉桿 */
   .pxgsw{width:14px;height:14px;flex:none;border:1px solid currentColor;border-radius:3px;
     background-image:linear-gradient(45deg,#ccc 25%,transparent 25%,transparent 75%,#ccc 75%),linear-gradient(45deg,#ccc 25%,#fff 25%,#fff 75%,#ccc 75%);
@@ -136,7 +138,10 @@
   .pxassets{position:absolute;inset:0;z-index:20;background:#40141F66;display:none;align-items:flex-end;justify-content:center}
   .pxassets.on{display:flex}
   .pxassets .sheet{max-height:80vh}
-  .pxwrap canvas{margin:auto;image-rendering:pixelated;touch-action:none;cursor:crosshair;
+  /* pxStage：撐成畫布「轉完之後」的外接方框，靠 margin:auto 在框裡置中；
+     圖比框大時 margin 自動歸零，不會把左上角推到捲不到的地方 */
+  .pxstage{margin:auto;position:relative;flex:none}
+  .pxwrap canvas{position:absolute;left:0;top:0;transform-origin:50% 50%;image-rendering:pixelated;touch-action:none;cursor:crosshair;
     box-shadow:0 0 0 1px #7A4F55, 0 0 0 3px #FBF5F3;
     background-color:#FDF8F7;
     background-image:conic-gradient(#EFE1DE 25%, transparent 0 50%, #EFE1DE 0 75%, transparent 0);
@@ -363,6 +368,8 @@
        不透明度那一列會跟著擠進第一行，卡片就被壓成一條細線。 */
     .pxlayers #pkLayers{order:1;flex:1 1 60%;min-width:0;display:flex;gap:5px;overflow-x:auto}
     .pxlayers .pkhead{order:2;flex:0 0 auto;margin:0}
+    .pxcanvasbar .pxrotbtn{display:none}       /* 手機用兩指扭；角度鈕只在轉了的時候出現（按一下轉正） */
+    .pxcanvasbar .pxrot:not(.on){display:none}
     .pxlayers .pkswipe{display:none}           /* 手機上圖層是橫排的，不做左滑 */
     .pxlayers .pklay{touch-action:auto}        /* 橫排要能左右捲 */
     .pxlayers .pkhead b{display:none}          /* 「圖層」兩個字省掉，位置讓給按鈕 */

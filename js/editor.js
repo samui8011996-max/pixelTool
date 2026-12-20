@@ -61,7 +61,8 @@ function pxZoomStep(z, d, max) {
   if (i < 0) i = ok.findIndex(v => v > z) - (d > 0 ? 1 : 0);
   return ok[Math.max(0, Math.min(ok.length - 1, i + d))];
 }
-const pxZoomLabel = z => (z >= 1 ? String(z) : '1/' + Math.round(1 / z));
+/* 兩指縮放是連續的（不卡級距），所以倍率會有 3.27 這種數：顯示到小數一位就好 */
+const pxZoomLabel = z => (z >= 1 ? String(z >= 10 ? Math.round(z) : Math.round(z * 10) / 10) : '1/' + Math.round(1 / z));
 const PX_BRUSH_MIN = 1, PX_BRUSH_MAX = 64;
 /* 筆刷滑桿的刻度：小的一格一格（像素畫最常用），大的跳著走，滑桿才不會擠在左邊一小段 */
 const PX_BRUSH_STEPS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 56, 64];
@@ -160,6 +161,7 @@ const PixEd = {
   brush: 1,
   tip: 'sq',              // 筆尖（見上面 PX_TIPS）
   zoom: 0,               // 0 = 還沒選過，開面板時照畫布區大小挑一個
+  rot: 0,                 // 畫面旋轉幾度（只轉「看」的角度，圖本身沒有轉）
   mirror: false,
   ghost: true,
   pencilOnly: false,      // iPad：只用 Apple Pencil 畫，手指單指拖＝移動畫面
@@ -344,7 +346,7 @@ const PixEd = {
     const fresh = !this.doc || this.doc.key !== doc.key;
     this.maskMode = false;          // 換一張就退出蒙版模式，免得以為筆壞了
     this.doc = doc;
-    if (fresh) { this.zoom = 0; this.sel().none(); }
+    if (fresh) { this.zoom = 0; this.rot = 0; this.sel().none(); }
     if (!doc.mirror) this.mirror = false;
     this.render();
     doc.ready().then(() => {
@@ -1225,10 +1227,59 @@ const PixEd = {
     el.classList.toggle('pxfull');
     toast(el.classList.contains('pxfull') ? '介面隱藏了：四指點一下叫回來' : '介面回來了');
   },
-  fitView() { if (this._nav && this.doc) this._nav.zoomTo(this.fitZoom()); },
+  /* 整張：縮到塞得下、而且轉回正的（跟 Procreate 快速捏一下一樣） */
+  fitView() { if (this._nav && this.doc) this.animView(this.fitZoom(), 0); },
+  /* 按鈕縮放：跳到下一級，但用 0.18 秒滑過去，不是一下子跳 */
   zoomBy(d) {
     if (!this._nav || !this.doc) return;
-    this._nav.zoomTo(pxZoomStep(this.zoom || 1, d, PX_ZOOM_MAX));
+    const from = this._anim ? this._anim.z1 : (this.zoom || 1);
+    this.animView(pxZoomStep(from, d, PX_ZOOM_MAX), this._anim ? this._anim.r1 : this.rot);
+  },
+  rotBy(d) {
+    if (!this._nav || !this.doc) return;
+    const from = this._anim ? this._anim.r1 : this.rot;
+    this.animView(this._anim ? this._anim.z1 : this.zoom, Math.round((from + d) / 15) * 15);
+  },
+  rotReset() { if (this._nav && this.doc) this.animView(this._anim ? this._anim.z1 : this.zoom, 0); },
+  /* 角度收在 -180～180 */
+  normRot(r) { r = ((r % 360) + 540) % 360 - 180; return Math.abs(r + 180) < 1e-6 ? 180 : r; },
+  /* 平滑地換倍率／角度：畫面中間那一點一路固定不動 */
+  animView(z1, r1, ms = 180) {
+    const nav = this._nav, wrap = document.getElementById('pxWrap');
+    if (!nav || !wrap || !this.doc) return;
+    if (this._anim) cancelAnimationFrame(this._anim.raf);
+    const z0 = this.zoom || z1, r0 = this.rot;
+    r1 = this.normRot(r1);
+    let dr = this.normRot(r1 - r0);                // 走近的那一邊轉
+    const wr = wrap.getBoundingClientRect(), ax = wr.left + wr.width / 2, ay = wr.top + wr.height / 2;
+    const P = this.toDoc(ax, ay), t0 = performance.now();
+    const a = this._anim = { z1, r1, raf: 0 };
+    const step = now => {
+      if (this._anim !== a) return;
+      const k = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - k, 3);      // 先快後慢
+      const z = z0 * Math.pow(z1 / z0, e);                                   // 倍率照比例走，放大縮小一樣順
+      nav.view(z, k >= 1 ? r1 : r0 + dr * e, P, ax, ay);
+      if (k < 1) a.raf = requestAnimationFrame(step); else this._anim = null;
+    };
+    a.raf = requestAnimationFrame(step);
+  },
+  /* 螢幕座標 <-> 圖上的格子（小數）。畫面有轉的時候不能只看外框，要先轉回來 */
+  toDoc(X, Y) {
+    const cvs = document.getElementById('pxCv'), d = this.doc;
+    const r = cvs.getBoundingClientRect(), a = -this.rot * Math.PI / 180;
+    const dx = X - (r.left + r.width / 2), dy = Y - (r.top + r.height / 2);
+    const ux = dx * Math.cos(a) - dy * Math.sin(a), uy = dx * Math.sin(a) + dy * Math.cos(a);
+    return [(ux / cvs.offsetWidth + .5) * d.w, (uy / cvs.offsetHeight + .5) * d.h];
+  },
+  fromDoc(x, y) {
+    const cvs = document.getElementById('pxCv'), d = this.doc;
+    const r = cvs.getBoundingClientRect(), a = this.rot * Math.PI / 180;
+    const ux = (x / d.w - .5) * cvs.offsetWidth, uy = (y / d.h - .5) * cvs.offsetHeight;
+    return [r.left + r.width / 2 + ux * Math.cos(a) - uy * Math.sin(a), r.top + r.height / 2 + ux * Math.sin(a) + uy * Math.cos(a)];
+  },
+  setView(z, r) {
+    this.rot = this.normRot(r || 0);
+    this.resize(z);
   },
   brushBy(d) { this.setBrush(this.brush + d); },
   setBrush(n) {
@@ -1325,9 +1376,22 @@ const PixEd = {
        內部倍率要換的話，等手停下來 150ms 才重配一次畫布再重畫。
        內部最多 8 倍——再大交給 CSS 放大，像素一樣是方的，重畫卻輕很多。 */
     const want = Math.max(1, Math.min(8, pxZoomMax(this.doc.w, this.doc.h), Math.ceil(z - 1e-9)));
-    cvs.style.width = Math.round(this.doc.w * z) + 'px'; cvs.style.height = Math.round(this.doc.h * z) + 'px';
+    const w = Math.round(this.doc.w * z), h = Math.round(this.doc.h * z);
+    cvs.style.width = w + 'px'; cvs.style.height = h + 'px';
+    /* 轉了角度：外面那個框（pxStage）撐成轉完之後的外接方框，捲動範圍才對；
+       畫布本身擺在框的正中間，用 CSS 轉 */
+    const st = document.getElementById('pxStage');
+    if (st) {
+      const a = this.rot * Math.PI / 180, c = Math.abs(Math.cos(a)), sn = Math.abs(Math.sin(a));
+      const bw = w * c + h * sn, bh = w * sn + h * c;
+      st.style.width = Math.ceil(bw) + 'px'; st.style.height = Math.ceil(bh) + 'px';
+      cvs.style.left = (Math.ceil(bw) - w) / 2 + 'px'; cvs.style.top = (Math.ceil(bh) - h) / 2 + 'px';
+      cvs.style.transform = this.rot ? `rotate(${this.rot}deg)` : '';
+    }
     const lab = document.getElementById('pxZoomLab');
     if (lab) lab.textContent = pxZoomLabel(z);
+    const rb = document.getElementById('pxRotLab');
+    if (rb) { const d = Math.round(this.rot); rb.textContent = d + '°'; rb.closest('button').classList.toggle('on', d !== 0); }
     const fresh = cvs.width !== this.doc.w * (this._zb || 0) || cvs.height !== this.doc.h * (this._zb || 0);
     clearTimeout(this._zbT);
     if (fresh) { this._setBack(cvs, want); return; }          // 剛打開／換張：馬上配好
@@ -1454,7 +1518,7 @@ const PixEd = {
         <div class="pxcanvas">
           <button class="pxunfull" onclick="PixEd.toggleFull()" title="顯示介面">顯示介面</button>
           <div id="pxWrap" class="pxwrap">
-            <canvas id="pxCv" width="16" height="16"></canvas>
+            <div id="pxStage" class="pxstage"><canvas id="pxCv" width="16" height="16"></canvas></div>
           </div>
           <!-- 畫布正下方：看畫布時最常要動的——縮放、移動畫面、複製剪下貼上。
                電腦跟手機都放這裡，同一份，不會兩邊各一顆。 -->
@@ -1462,7 +1526,10 @@ const PixEd = {
             <span class="pxg">
               <i class="pxglab">檢視</i>
               ${PaintKit.stepper(PaintKit.icon('zoom'), 'PixEd.zoomBy', pxZoomLabel(this.zoom || 1), '×', 'pxZoomLab')}
-              <button class="btn ghost sm" onclick="PixEd.fitView()" title="整張塞進畫面">整張</button>
+              <button class="btn ghost sm" onclick="PixEd.fitView()" title="整張塞進畫面（也會轉回正的）">整張</button>
+              <button class="btn ghost sm pxicon pxrotbtn" onclick="PixEd.rotBy(-15)" title="往左轉 15°（兩指扭也可以轉）">${PaintKit.icon('rotl')}</button>
+              <button class="btn ghost sm pxrot${Math.round(this.rot) ? ' on' : ''}" onclick="PixEd.rotReset()" title="轉回正的"><span id="pxRotLab">${Math.round(this.rot)}°</span></button>
+              <button class="btn ghost sm pxicon pxrotbtn" onclick="PixEd.rotBy(15)" title="往右轉 15°">${PaintKit.icon('rotr')}</button>
               <button class="btn ghost sm pxicon pxpan${this.pan ? ' on' : ''}" id="pxPan"
                 onclick="PixEd.togglePan()" title="移動畫面">${PaintKit.icon('hand')}</button>
             </span>
@@ -1893,6 +1960,16 @@ const PixEd = {
         else if (n >= 4) this.toggleFull();
       },
       getZoom: () => this.zoom,
+      getRot: () => this.rot,
+      setView: (z, r) => this.setView(z, r),
+      toDoc: (x, y) => this.toDoc(x, y),
+      fromDoc: (x, y) => this.fromDoc(x, y),
+      onViewStart: () => { if (this._anim) { cancelAnimationFrame(this._anim.raf); this._anim = null; } },
+      /* 兩指放開時角度離 0／90／180／270 不到 6 度，就吸過去轉正 */
+      onPinchEnd: () => {
+        const snap = Math.round(this.rot / 90) * 90;
+        if (this.rot !== snap && Math.abs(this.rot - snap) < 6) this.animView(this.zoom, snap, 120);
+      },
       onQuickPinch: () => { this.fitView(); toast('整張'); },
       resize: z => this.resize(z),
       onGesture: () => {
@@ -1906,9 +1983,8 @@ const PixEd = {
 
     const at = ev => {
       const d = this.doc; if (!d) return null;
-      const r = cvs.getBoundingClientRect();
-      const x = Math.floor((ev.clientX - r.left) / r.width * d.w);
-      const y = Math.floor((ev.clientY - r.top) / r.height * d.h);
+      const q = this.toDoc(ev.clientX, ev.clientY);
+      const x = Math.floor(q[0]), y = Math.floor(q[1]);
       return (x < 0 || y < 0 || x >= d.w || y >= d.h) ? null : [x, y];
     };
     /* 跟 at() 不一樣：滑出畫布外也不放棄，夾回最邊上那一格。
@@ -1916,9 +1992,9 @@ const PixEd = {
        不能整個停住或消失——這是 SAI 那種畫圖軟體的標準手感。 */
     const clampPt = ev => {
       const d = this.doc; if (!d) return null;
-      const r = cvs.getBoundingClientRect();
-      const x = Math.max(0, Math.min(d.w - 1, Math.floor((ev.clientX - r.left) / r.width * d.w)));
-      const y = Math.max(0, Math.min(d.h - 1, Math.floor((ev.clientY - r.top) / r.height * d.h)));
+      const q = this.toDoc(ev.clientX, ev.clientY);
+      const x = Math.max(0, Math.min(d.w - 1, Math.floor(q[0])));
+      const y = Math.max(0, Math.min(d.h - 1, Math.floor(q[1])));
       return [x, y];
     };
     const ink = () => (this.tool === 'erase' ? [0, 0, 0, 0] : this.hexToRGBA(this.color));

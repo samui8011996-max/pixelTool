@@ -82,6 +82,8 @@ const PaintKit = {
     mask:     '<rect x="2.5" y="3.5" width="11" height="9"/><path d="M8 3.5v9"/><path d="M8 3.5h5.5v9H8z" fill="currentColor" stroke="none" opacity=".55"/>',
     clip:     '<path d="M8 2.5v5.5"/><path d="M5.5 5.5L8 8l2.5-2.5"/><rect x="3" y="10" width="10" height="3.5"/>',
     lock:     '<rect x="3.5" y="7" width="9" height="6.5" rx="1"/><path d="M5.6 7V5.1a2.4 2.4 0 014.8 0V7"/>',
+    rotl:     '<path d="M4.5 6.5A5 5 0 1 1 3 10"/><path d="M2 3.5v3.5h3.5"/>',
+    rotr:     '<path d="M11.5 6.5A5 5 0 1 0 13 10"/><path d="M14 3.5v3.5h-3.5"/>',
     trash:    '<path d="M2.5 4.5h11"/><path d="M6 4.5V2.5h4v2"/><path d="M4 4.5l.8 9h6.4l.8-9"/>',
   },
   icon(name) {
@@ -126,14 +128,36 @@ const PaintKit = {
       const v = [...pts.values()];
       return v.length < 2 ? 0 : Math.hypot(v[0].x - v[1].x, v[0].y - v[1].y);
     };
+    const angle = () => {
+      const v = [...pts.values()];
+      return v.length < 2 ? 0 : Math.atan2(v[1].y - v[0].y, v[1].x - v[0].x) * 180 / Math.PI;
+    };
     const rebase = () => { const m = mid(); base = { x: m.x, y: m.y, sl: wrap.scrollLeft, st: wrap.scrollTop }; };
 
+    const rotOf = () => (o.getRot ? o.getRot() : 0);
+    /* 換倍率＋角度（host 有給 toDoc/fromDoc/setView 才能轉）：
+       圖上的 P 這一點（沒給就是定錨點底下那一格）換完之後要落在螢幕的 (ax, ay)。
+       兩指縮放／旋轉／平移都是這一招：一開始手指中間是圖上哪一點，
+       之後不管怎麼開合、扭、拖，那一點都黏在手指中間。 */
+    nav.view = (z, r, P, ax, ay) => {
+      z = Math.max(min, Math.min(maxOf(), z || min));
+      const wr = wrap.getBoundingClientRect();
+      if (ax == null) { ax = wr.left + wr.width / 2; ay = wr.top + wr.height / 2; }
+      if (!P) P = o.toDoc(ax, ay);
+      o.setView(z, r);
+      const q = o.fromDoc(P[0], P[1]);
+      /* 超出範圍的值瀏覽器會自己夾回去 */
+      wrap.scrollLeft += q[0] - ax;
+      wrap.scrollTop += q[1] - ay;
+      return z;
+    };
     /* 換倍率：定錨點對到圖上的哪一個 px，縮完還要停在同一個地方 */
     nav.zoomTo = (z, ax, ay) => {
       z = o.snap ? o.snap(Math.max(min, Math.min(maxOf(), z || min)), maxOf())
                  : Math.max(min, Math.min(maxOf(), Math.round(z) || min));
       const z0 = o.getZoom();
       if (z === z0) return z0;
+      if (o.setView) return nav.view(z, rotOf(), null, ax, ay);
       const wr = wrap.getBoundingClientRect(), cr = cvs.getBoundingClientRect();
       if (ax == null) { ax = wr.left + wr.width / 2; ay = wr.top + wr.height / 2; }
       /* 畫布左上角在捲動內容裡的位置（= padding，縮放前後不變） */
@@ -169,15 +193,30 @@ const PaintKit = {
       if (pts.size !== 2) return;
       /* 第二根手指落下：第一根剛剛點下去的那一筆不算數，改成比手勢 */
       if (o.onGesture) o.onGesture();
+      if (o.onViewStart) o.onViewStart();
       nav.busy = true;
       rebase();
-      pinch = { d: spread(), z: o.getZoom(), t: Date.now(), last: spread() };
+      const m0 = mid();
+      pinch = { d: spread(), z: o.getZoom(), t: Date.now(), last: spread(),
+        r: rotOf(), a: angle(), rotOn: false, P: o.toDoc ? o.toDoc(m0.x, m0.y) : null };
     });
 
     cvs.addEventListener('pointermove', e => {
       if (pts.has(e.pointerId)) pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (tap && pts.size >= 2) { const m = mid(); if (Math.hypot(m.x - tap.x, m.y - tap.y) > 14) tap.moved = true; }
       if (!nav.busy || !base) return;
+      /* 連續縮放＋旋轉＋平移：一開始手指中間的那一點一路黏在手指中間。
+         扭不到 10 度不算旋轉（單純縮放時手指難免歪一點，不要讓畫面跟著晃） */
+      if (pinch && pinch.P && pts.size >= 2) {
+        const d = spread(), m = mid();
+        pinch.last = d;
+        if (pinch.d > 8 && d > 8) {
+          let da = ((angle() - pinch.a) % 360 + 540) % 360 - 180;
+          if (!pinch.rotOn && Math.abs(da) > 10) { pinch.rotOn = true; pinch.a = angle(); da = 0; }
+          nav.view(pinch.z * d / pinch.d, pinch.rotOn ? pinch.r + da : pinch.r, pinch.P, m.x, m.y);
+        }
+        return;
+      }
       /* 先縮放（定錨在手指中點），倍率變了捲軸也跟著變，平移的基準要重抓 */
       if (pinch && pinch.d > 8 && pts.size >= 2) {
         const d = spread();
@@ -203,7 +242,7 @@ const PaintKit = {
       /* 快速捏一下（Procreate）：很快地兩指往內捏、馬上放開 → 整張塞進畫面 */
       if (pinch && pts.size < 2 && o.onQuickPinch && Date.now() - pinch.t < 400 && pinch.last < pinch.d * .6) {
         pinch = null; o.onQuickPinch();
-      }
+      } else if (pinch && pts.size < 2 && o.onPinchEnd) o.onPinchEnd();
       if (!nav.busy) return;
       /* 放掉一根手指就重抓基準，畫面才不會跳；手指都離開了才結束 */
       if (pts.size) { rebase(); pinch = null; }
@@ -213,9 +252,17 @@ const PaintKit = {
     cvs.addEventListener('pointercancel', up);
 
     /* 滾輪本來就是捲畫布，所以只接 Ctrl+滾輪（跟其他繪圖軟體一樣） */
+    /* 觸控板兩指開合在瀏覽器裡也是 Ctrl+滾輪，一次只送一點點：照量連續縮放才順。
+       滑鼠滾輪一格是 100 左右，夾住，一格大約放大 1.3 倍 */
     cvs.addEventListener('wheel', e => {
       if (!e.ctrlKey) return;
       e.preventDefault();
+      if (o.setView) {
+        if (o.onViewStart) o.onViewStart();
+        const dy = Math.max(-100, Math.min(100, e.deltaY * (e.deltaMode === 1 ? 33 : 1)));
+        nav.view(o.getZoom() * Math.exp(-dy * .0026), rotOf(), null, e.clientX, e.clientY);
+        return;
+      }
       const d = e.deltaY < 0 ? 1 : -1;
       nav.zoomTo(o.step ? o.step(o.getZoom(), d, maxOf()) : o.getZoom() + d, e.clientX, e.clientY);
     }, { passive: false });
