@@ -161,7 +161,7 @@ const PaintKit = {
       if (o.onGesture) o.onGesture();
       nav.busy = true;
       rebase();
-      pinch = { d: spread(), z: o.getZoom() };
+      pinch = { d: spread(), z: o.getZoom(), t: Date.now(), last: spread() };
     });
 
     cvs.addEventListener('pointermove', e => {
@@ -171,6 +171,7 @@ const PaintKit = {
       /* 先縮放（定錨在手指中點），倍率變了捲軸也跟著變，平移的基準要重抓 */
       if (pinch && pinch.d > 8 && pts.size >= 2) {
         const d = spread();
+        pinch.last = d;
         if (d > 8) {
           const m = mid();
           const want = pinch.z * d / pinch.d;
@@ -188,6 +189,10 @@ const PaintKit = {
       if (!pts.size && tap) {
         const t = tap; tap = null;
         if (!t.moved && Date.now() - t.t < 350 && o.onTap) o.onTap(t.n);
+      }
+      /* 快速捏一下（Procreate）：很快地兩指往內捏、馬上放開 → 整張塞進畫面 */
+      if (pinch && pts.size < 2 && o.onQuickPinch && Date.now() - pinch.t < 400 && pinch.last < pinch.d * .6) {
+        pinch = null; o.onQuickPinch();
       }
       if (!nav.busy) return;
       /* 放掉一根手指就重抓基準，畫面才不會跳；手指都離開了才結束 */

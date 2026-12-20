@@ -1058,6 +1058,12 @@ const PixEd = {
     return opening;
   },
   _popupShut(id) { if (id === 'pxAdj') this.adjClose(); },
+  /* 四指點一下（或右上角那顆）：面板全部收起來，只留畫布 */
+  toggleFull() {
+    const el = document.getElementById('pixed'); if (!el) return;
+    el.classList.toggle('pxfull');
+    toast(el.classList.contains('pxfull') ? '介面隱藏了：四指點一下叫回來' : '介面回來了');
+  },
   fitView() { if (this._nav && this.doc) this._nav.zoomTo(this.fitZoom()); },
   zoomBy(d) {
     if (!this._nav || !this.doc) return;
@@ -1145,11 +1151,22 @@ const PixEd = {
     this.zoom = z;
     /* 內部：整數倍，而且不超過 iPad 的 canvas 面積上限（縮小時就是 1 倍原尺寸）；
        顯示：CSS 縮放到 z 倍——大圖放很大時，超過上限的部分交給 CSS 放大，像素照樣是方的 */
-    const zb = this._zb = Math.max(1, Math.min(pxZoomMax(this.doc.w, this.doc.h), Math.ceil(z - 1e-9)));
-    cvs.width = this.doc.w * zb; cvs.height = this.doc.h * zb;
+    /* 不會閃的關鍵：縮放當下只改 CSS 顯示大小（很快、不重畫），
+       內部倍率要換的話，等手停下來 150ms 才重配一次畫布再重畫。
+       內部最多 8 倍——再大交給 CSS 放大，像素一樣是方的，重畫卻輕很多。 */
+    const want = Math.max(1, Math.min(8, pxZoomMax(this.doc.w, this.doc.h), Math.ceil(z - 1e-9)));
     cvs.style.width = Math.round(this.doc.w * z) + 'px'; cvs.style.height = Math.round(this.doc.h * z) + 'px';
     const lab = document.getElementById('pxZoomLab');
     if (lab) lab.textContent = pxZoomLabel(z);
+    const fresh = cvs.width !== this.doc.w * (this._zb || 0) || cvs.height !== this.doc.h * (this._zb || 0);
+    clearTimeout(this._zbT);
+    if (fresh) { this._setBack(cvs, want); return; }          // 剛打開／換張：馬上配好
+    if (want !== this._zb) this._zbT = setTimeout(() => this._setBack(cvs, want), 150);
+  },
+  _setBack(cvs, zb) {
+    if (!this.doc) return;
+    this._zb = zb;
+    cvs.width = this.doc.w * zb; cvs.height = this.doc.h * zb;
     this.draw();
   },
 
@@ -1260,6 +1277,7 @@ const PixEd = {
         </div>
 
         <div class="pxcanvas">
+          <button class="pxunfull" onclick="PixEd.toggleFull()" title="顯示介面">顯示介面</button>
           <div id="pxWrap" class="pxwrap">
             <canvas id="pxCv" width="16" height="16"></canvas>
           </div>
@@ -1656,9 +1674,11 @@ const PixEd = {
         if (!this.doc) return;
         const h = this.hist();
         if (n === 2 && h.canUndo()) { this.histDo(-1); this.refreshBar(); toast('復原'); }
-        else if (n >= 3 && h.canRedo && h.canRedo()) { this.histDo(1); this.refreshBar(); toast('重做'); }
+        else if (n === 3 && h.canRedo && h.canRedo()) { this.histDo(1); this.refreshBar(); toast('重做'); }
+        else if (n >= 4) this.toggleFull();
       },
       getZoom: () => this.zoom,
+      onQuickPinch: () => { this.fitView(); toast('整張'); },
       resize: z => this.resize(z),
       onGesture: () => {
         if (down) { this.revertStroke(); down = false; start = null; lineNow = false; }
@@ -1692,15 +1712,33 @@ const PixEd = {
        之後手指單指拖是移動畫面、不會畫到東西，手掌壓著也不會亂畫。
        用過筆的那一刻才切，沒有筆的人照舊用手指畫。 */
     let penDown = false;
+    let hold = null;            // 單指按住取色的計時
+    const dropHold = () => { if (hold) { clearTimeout(hold.t); hold = null; } };
+    /* 手指一動、第二根手指落下、放開，都取消「按住取色」 */
+    cvs.addEventListener('pointermove', e => {
+      if (hold && e.pointerId === hold.id && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 10) dropHold();
+    });
+    cvs.addEventListener('pointerdown', e => { if (hold && e.pointerId !== hold.id) dropHold(); }, true);
+    cvs.addEventListener('pointerup', dropHold);
+    cvs.addEventListener('pointercancel', dropHold);
     cvs.addEventListener('pointerdown', e => {
       if (!this.doc) return;
       if (e.pointerType === 'pen') {
         penDown = true;
-        if (!PixEd.pencilOnly) { PixEd.pencilOnly = true; PixEd.savePrefs && PixEd.savePrefs(); toast('偵測到 Apple Pencil：手指改成移動畫面'); }
         if (nav.busy) nav.drop();
       } else if (e.pointerType === 'touch' && this.pencilOnly) {
         if (penDown || nav.busy) return;       // 筆在畫的時候手掌碰到：不理它
-        nav.grab(e); return;                    // 單指＝移動畫面；第二指落下照樣縮放
+        /* 單指按住不動＝取色（Procreate 的「觸控並按住」） */
+        clearTimeout(hold && hold.t);
+        const p0 = at(e);
+        hold = p0 && { id: e.pointerId, x: e.clientX, y: e.clientY, t: setTimeout(() => {
+          if (!hold) return;
+          hold = null;
+          this.pickAt(p0[0], p0[1]);
+          toast('取色：' + this.color);
+        }, 500) };
+        nav.grab(e);                            // 單指＝移動畫面；第二指落下照樣縮放
+        return;
       }
       if (nav.busy) return;
       if (this.pan) { nav.grab(e); return; }

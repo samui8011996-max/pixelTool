@@ -197,6 +197,14 @@
      圖層吃掉剩下的高度，色環照自己的高度擺，
      視窗不夠高時它可以被壓縮，再靠自己的捲軸捲。 */
   .pxselg #pxSelBar:empty{display:none}
+  /* 全螢幕畫布（四指點一下）：面板全收，只留畫布；右上角留一顆叫回來的鈕 */
+  .pxunfull{display:none}
+  .pxed.pxfull .pxtop,.pxed.pxfull .pxside,.pxed.pxfull .pxlayers,.pxed.pxfull .pxbot,
+  .pxed.pxfull .pxcanvasbar,.pxed.pxfull .pxhint,.pxed.pxfull .pxgrip{display:none!important}
+  .pxed.pxfull .pxbody{display:flex!important}
+  .pxed.pxfull .pxcanvas{position:relative;flex:1}
+  .pxed.pxfull .pxunfull{display:block;position:absolute;top:8px;right:8px;z-index:4;padding:6px 10px;
+    border-radius:8px;background:var(--card);border:2px solid var(--line2);color:var(--ink);font-size:13px;opacity:.85}
   .pxgrip{display:none}   /* 手機（窄版面）不用把手；寬版面在下面打開 */
   @media (min-width:761px){
     .pxbody{display:grid;gap:8px;

@@ -14,9 +14,11 @@
 - 家具庫：素材 → 家具庫，`furniture/`（從房間 PSD 拆出來的牆、地板、視窗框、家具…，`data.js` 是清單）
 - 配色：復古玫瑰（Petal Ivory / Dusty Blush / Muted Rose / Merlot / Black Cherry）
 
-## iPad
-- Apple Pencil 第一次碰畫布就自動切「只用筆畫」：手指單指拖＝移動、兩指＝縮放，手掌不會畫到
-- 兩指點一下＝復原，三指點一下＝重做
+## iPad 手勢（跟 Procreate 一樣）
+- 手指不畫圖，畫圖只用 Apple Pencil（電腦用滑鼠照常畫）
+- 兩指捏合＝縮放、兩指拖／單指拖＝移動畫面、快速捏一下＝整張塞進畫面
+- 兩指點＝復原、三指點＝重做、四指點＝隱藏／顯示介面
+- 單指按住不動＝取色
 - Safari 分享 →「加入主畫面」就是全螢幕 App，離線也能開
 
 ## 部署（Cloudflare Workers）

@@ -42,13 +42,8 @@ const Prefs = {
   load() { try { return JSON.parse(localStorage.getItem(PREF_KEY) || '{}'); } catch (e) { return {}; } },
   save(p) { try { localStorage.setItem(PREF_KEY, JSON.stringify(p)); } catch (e) {} },
 };
-PixEd.pencilOnly = !!Prefs.load().pencilOnly;
-const pencilLabel = () => (PixEd.pencilOnly ? '✏️ 只用筆畫' : '☝️ 手指也能畫');
-PixEd.savePrefs = () => {
-  Prefs.save(Object.assign(Prefs.load(), { pencilOnly: PixEd.pencilOnly }));
-  const b = document.querySelector('.pxtop [onclick="PixEd.extra(0)"]');   // 第一顆 extra 就是這個開關
-  if (b) b.textContent = pencilLabel();
-};
+/* 跟 Procreate 一樣：手指永遠不畫圖，只拿來縮放、移動、復原；畫圖交給 Apple Pencil（電腦用滑鼠照常畫） */
+PixEd.pencilOnly = true;
 
 /* ---------------- IndexedDB ---------------- */
 const DB = {
@@ -140,13 +135,12 @@ const Studio = {
       ready: () => Promise.resolve(),
       commit: () => self.queueSave(),
       extras: () => [
-        { lb: pencilLabel(), top: true, act: () => self.togglePencil() },
         { lb: '參考圖', act: () => self.pickRef() },
         ...(self.refImg ? [{ lb: '拿掉參考圖', act: () => self.clearRef() }] : []),
         { lb: '改畫布大小', act: () => self.askResize() },
         { lb: '改名', act: () => self.rename() },
       ],
-      note: 'Apple Pencil 畫圖、兩指縮放移動。兩指點一下＝復原，三指點一下＝重做。',
+      note: '手勢（跟 Procreate 一樣）：Apple Pencil 畫圖；手指不畫圖。兩指捏合＝縮放、兩指拖＝移動、快速捏一下＝整張；兩指點＝復原、三指點＝重做、四指點＝隱藏介面；單指按住＝取色。',
       onClose: () => self.closeArt(),
     };
   },
@@ -172,11 +166,6 @@ const Studio = {
   },
   reopen() { PixEd.open(this.doc()); },
 
-  togglePencil() {
-    PixEd.pencilOnly = !PixEd.pencilOnly;
-    PixEd.savePrefs();
-    toast(PixEd.pencilOnly ? '只用筆畫：手指單指拖＝移動畫面' : '手指也可以畫圖了');
-  },
   rename() {
     const v = prompt('作品名稱', this.rec.nm);
     if (v == null) return;
