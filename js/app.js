@@ -563,7 +563,10 @@ const Backup = {
     let ok = false;
     if (touch && navigator.canShare && navigator.canShare({ files: [f] })) {
       try { await navigator.share({ files: [f], title: f.name }); ok = true; }
-      catch (e) { if (e && e.name === 'AbortError') { toast('沒有存，備份檔還沒存到任何地方'); return; } }
+      catch (e) {
+        if (e && e.name === 'AbortError') { toast('沒有存，備份檔還沒存到任何地方'); return; }
+        toast('分享選單打不開（' + ((e && (e.name || e.message)) || e) + '），改用下載');
+      }
     }
     if (!ok) {
       const url = URL.createObjectURL(f), a = document.createElement('a');
