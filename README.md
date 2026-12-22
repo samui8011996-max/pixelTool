@@ -16,6 +16,8 @@
 - 漸層工具：線性／放射、平滑／網點（只用兩色），漸到透明或終點色；有選取就只填選取範圍
 - 匯入 PSD：作品集的「匯入 PSD」（小畫布最多 100 層，1920×1080 約 20 層；讀填滿不透明度、剪裁跟 Photoshop 一樣）；匯出 PSD：素材 → 存成 PSD（保留圖層）
 - 家具庫：素材 → 家具庫，`furniture/`（從房間 PSD 拆出來的牆、地板、視窗框、家具…，`data.js` 是清單）
+- CabinFun 素材：`furniture/CabinFun/`（魚獲、料理、食材、作物花卉、動物、角色、場景、物件圖示），清單在 `furniture/cabinfun.js`，跟家具庫同一個面板
+- 翻轉：選取那排「↔ 左右翻轉」「↕ 上下翻轉」，有圈只翻圈住的（套索形狀也跟著翻），沒圈就整層；編輯蒙版時翻蒙版
 - 配色：復古玫瑰（Petal Ivory / Dusty Blush / Muted Rose / Merlot / Black Cherry）
 
 ## iPad 手勢（跟 Procreate 一樣）

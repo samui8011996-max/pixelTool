@@ -592,6 +592,23 @@ const PaintKit = {
       if (o.changed) o.changed();
     };
 
+    /* 在自己的外接框裡翻轉（框本身不動，套索的形狀跟著翻）。h=true 左右、false 上下 */
+    s.flip = h => {
+      if (!s.r) return;
+      const r = s.r;
+      if (s.mask) {
+        const W = C(), m = new Uint8Array(s.mask.length);
+        for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
+          if (!s.mask[y * W + x]) continue;
+          const tx = h ? 2 * r.x + r.w - 1 - x : x, ty = h ? y : 2 * r.y + r.h - 1 - y;
+          m[ty * W + tx] = 1;
+        }
+        s.mask = m;
+        if (s.poly) s.poly = s.poly.map(pt => h ? [2 * r.x + r.w - 1 - pt[0], pt[1]] : [pt[0], 2 * r.y + r.h - 1 - pt[1]]);
+      }
+      if (o.changed) o.changed();
+    };
+
     s.count = () => {
       if (!s.mask) return s.r ? s.r.w * s.r.h : C() * R();
       let n = 0;
@@ -641,7 +658,9 @@ const PaintKit = {
     return `<button class="btn sm${on ? '' : ' dis'}" onclick="${fn}('fill')">填滿</button>
             <button class="btn ghost sm${on ? '' : ' dis'}" onclick="${fn}('clear')">清除</button>
             <button class="btn ghost sm" onclick="${fn}('all')">全選</button>
-            <button class="btn ghost sm${on ? '' : ' dis'}" onclick="${fn}('none')">取消選取</button>`;
+            <button class="btn ghost sm${on ? '' : ' dis'}" onclick="${fn}('none')">取消選取</button>
+            <button class="btn ghost sm" onclick="${fn}('fliph')" title="${on ? '圈起來的部分' : '整層'}左右翻轉">↔ 左右翻轉</button>
+            <button class="btn ghost sm" onclick="${fn}('flipv')" title="${on ? '圈起來的部分' : '整層'}上下翻轉">↕ 上下翻轉</button>`;
   },
 
   /* ==========================================================================

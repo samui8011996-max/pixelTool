@@ -598,6 +598,7 @@ const PixEd = {
     const s = this.sel();
     if (what === 'all') { s.all(); return; }
     if (what === 'none') { s.none(); return; }
+    if (what === 'fliph' || what === 'flipv') { this.flip(what === 'fliph'); return; }
     if (!s.has()) { toast('先用「選取」圈一塊'); return; }
     const L = this.curLayer();
     if (!L) return;
@@ -866,19 +867,29 @@ const PixEd = {
      有圈起來就只翻圈住的那塊，而且是「在那塊裡面」左右對調——
      不能整層鏡射再用選取擋寫入，那樣會把畫布另一邊的東西搬進框裡。
      沒圈起來時 box() 就是整張，行為跟以前一樣。 */
-  flipLayer() {
+  flip(h) {
     const L = this.curLayer(); if (!L) return;
     if (!L.v) { toast('這層是隱藏的'); return; }
+    const t = this.layerArr(); if (!t) return;
+    const sel = this.sel(), r = sel.box(), W = this.doc.w, bpp = t.bpp, arr = t.arr;
     if (!this.begin()) return;
-    const w = L.px.width, copy = L.px.data.slice();
-    const r = this.sel().box();
+    const copy = arr.slice();
+    /* 先把圈住的格子清掉，再把原本的內容鏡到對面——套索圈的不規則形狀也對 */
     for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
-      const sx = r.x + r.w - 1 - (x - r.x);          // 在框裡左右對調
-      const i = (y * w + sx) * 4;
-      this.rawPx(L, x, y, [copy[i], copy[i + 1], copy[i + 2], copy[i + 3]]);
+      if (!sel.allows(x, y)) continue;
+      arr.fill(t.fill, (y * W + x) * bpp, (y * W + x + 1) * bpp);
     }
+    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
+      if (!sel.allows(x, y)) continue;
+      const tx = h ? 2 * r.x + r.w - 1 - x : x, ty = h ? y : 2 * r.y + r.h - 1 - y;
+      const si = (y * W + x) * bpp;
+      if (bpp === 4 && !copy[si + 3]) continue;      // 空格不蓋掉落點原本的東西（跟搬動選取一樣）
+      arr.set(copy.subarray(si, si + bpp), (ty * W + tx) * bpp);
+    }
+    const had = sel.has();
+    if (had) sel.flip(h);
     this.finish();
-    toast(this.sel().has() ? '圈起來的部分左右翻轉了' : '這一層左右翻轉了');
+    toast((had ? '圈起來的部分' : '這一層') + (h ? '左右' : '上下') + '翻轉了');
   },
   /* 翻轉繪製：跟上面的「翻轉」不一樣——翻轉是整塊掉頭，
      這個是拿畫得比較多的那一半，鏡到另一半去蓋掉它，

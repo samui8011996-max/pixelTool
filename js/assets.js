@@ -104,7 +104,7 @@ const PxAssets = {
   libHTML() {
     const L = this.lib(); if (!L.length) return '';
     const cats = [...new Set(L.map(x => x.cat))];
-    return `<div class="row" style="border:none;padding-bottom:2px"><b class="small" style="flex:1">家具庫（${L.length} 件）</b>
+    return `<div class="row" style="border:none;padding-bottom:2px"><b class="small" style="flex:1">素材庫（${L.length} 件，含 CabinFun）</b>
         <input type="search" class="pxlibq" placeholder="搜尋" value="${this.libQ}" oninput="PxAssets.libQ=this.value;PxAssets.libGrid()"></div>
       <div class="pxlibtabs">${cats.map(c => `<button class="btn sm ${c === this.libCat ? '' : 'ghost'}" onclick="PxAssets.libPick('${c}')">${c}</button>`).join('')}</div>
       <div class="pxlibgrid" id="pxLibGrid">${this.libItems()}</div>`;
