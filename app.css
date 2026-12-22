@@ -13,6 +13,8 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area
 .ghead{display:flex;align-items:baseline;gap:12px;padding:22px 2px 14px}
 .bakbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 2px 14px;padding:8px 12px;
   border:2px solid var(--line);border-radius:12px;background:var(--card)}
+.cloudcode{font-size:20px;letter-spacing:1px;white-space:nowrap;text-align:center;padding:12px;margin:8px 0;border:2px dashed var(--accent);border-radius:10px;background:var(--card);color:var(--ink);user-select:text;-webkit-user-select:text}
+.cloudin{width:100%;font-family:inherit;font-size:20px;letter-spacing:1px;padding:10px;border:2px solid var(--line2);border-radius:8px;background:var(--card);color:var(--ink);text-transform:uppercase;margin:8px 0}
 .bakbar .small{flex:1;min-width:180px}
 .bakbar.due{border-color:var(--gold);background:#f6ecc8}
 .bakbar.due .small{color:var(--ink)}

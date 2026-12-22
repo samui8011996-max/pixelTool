@@ -71,8 +71,9 @@ const DB = {
   },
   all() { return this.tx('readonly', st => st.getAll()); },
   get(id) { return this.tx('readonly', st => st.get(id)); },
-  put(rec) { return this.tx('readwrite', st => st.put(rec)); },
-  del(id) { return this.tx('readwrite', st => st.delete(id)); },
+  /* 每次寫進去／刪掉都通知雲端備份（沒開就什麼都不做） */
+  async put(rec) { const r = await this.tx('readwrite', st => st.put(rec)); if (window.Cloud) Cloud.queue(rec.id); return r; },
+  async del(id) { const r = await this.tx('readwrite', st => st.delete(id)); if (window.Cloud) Cloud.remove(id); return r; },
 };
 
 /* ---------------- 圖層 <-> 存檔格式 ---------------- */
@@ -295,11 +296,13 @@ const Gallery = {
       </div>`).join('');
     const bar = document.getElementById('bakbar');
     if (bar) {
-      const due = Backup.due(this.arts);
+      const cloud = Cloud.on(), due = !cloud && Backup.due(this.arts);
       bar.className = 'bakbar' + (due ? ' due' : '');
-      bar.innerHTML = `<span class="small">${due ? '⚠ 作品只存在這台裝置，刪掉 App 就沒了。' : ''}${Backup.ago()}</span>
-        <button class="btn sm${due ? '' : ' ghost'}" onclick="Backup.make()">備份全部作品</button>
+      bar.innerHTML = `<span class="small" id="cloudst">${cloud ? (Cloud.state || Cloud.summary()) : (due ? '⚠ 作品只存在這台裝置，刪掉 App 就沒了。' : '') + Backup.ago()}</span>
+        <button class="btn sm${cloud ? ' ghost' : ''}" onclick="Cloud.menu()">${cloud ? '☁ 雲端備份' : '☁ 開啟雲端備份'}</button>
+        <button class="btn sm ghost" onclick="Backup.make()">備份全部作品</button>
         <button class="btn sm ghost" onclick="Backup.pick()">還原備份</button>`;
+      if (cloud) Cloud.syncAll();
     }
     g.innerHTML = `
       <button class="card newcard" onclick="Gallery.askNew()"><span>＋</span><b>新畫布</b></button>
@@ -440,7 +443,7 @@ const Gallery = {
   async rename(id) {
     const a = await DB.get(id); if (!a) return;
     const v = prompt('作品名稱', a.nm); if (v == null) return;
-    a.nm = v.trim().slice(0, 30) || a.nm; await DB.put(a);
+    a.nm = v.trim().slice(0, 30) || a.nm; a.upd = Date.now(); await DB.put(a);
     Dialog.close(); this.show();
   },
   async dup(id) {
@@ -604,8 +607,184 @@ const Backup = {
   },
 };
 
+/* ---------------- 雲端備份（R2，見 worker.js） ----------------
+   打開之後：每張作品存檔完 15 秒，把那一張打包上傳一次（只傳有改過的）；
+   打開作品集時也會把還沒傳的補傳。換 iPad、App 被刪掉：輸入同一組備份碼 → 全部拿回來。
+   備份碼只存在這台裝置（localStorage），雲端只拿到它的 SHA-256，所以碼一定要自己記下來。 */
+const CLOUD_API = 'api/bak/';
+const CLOUD_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // 沒有 0/O、1/I，抄的時候不會看錯
+window.Cloud = {
+  _h: null, _t: null, _busy: false, _pend: new Set(), state: '',
+  code() { return Prefs.load().cloudCode || ''; },
+  on() { return !!this.code(); },
+  done() { return Prefs.load().cloudDone || {}; },
+  markDone(id, upd) { const p = Prefs.load(); p.cloudDone = p.cloudDone || {}; if (upd == null) delete p.cloudDone[id]; else p.cloudDone[id] = upd; Prefs.save(p); },
+  norm(c) { return String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/O/g, '0').replace(/[I1]/g, 'L'); },
+  fmt(c) { return this.norm(c).match(/.{1,5}/g).join('-'); },
+  async hash() {
+    if (this._h) return this._h;
+    const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('pixeltool:' + this.norm(this.code())));
+    return (this._h = [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''));
+  },
+  newCode() {
+    const r = crypto.getRandomValues(new Uint8Array(20));
+    return [...r].map(x => CLOUD_ABC[x & 31]).join('');
+  },
+  setCode(c) {
+    const p = Prefs.load(); p.cloudCode = c ? this.norm(c) : ''; p.cloudDone = {}; Prefs.save(p);
+    this._h = null;
+  },
+  setState(t) { this.state = t; const el = document.getElementById('cloudst'); if (el) el.textContent = t; },
+
+  /* 存檔後排隊，停 15 秒再傳（一直畫就一直往後延，不會每筆都傳） */
+  queue(id) {
+    if (!this.on() || !id) return;
+    this._pend.add(id);
+    clearTimeout(this._t);
+    this._t = setTimeout(() => this.flush(), 15000);
+  },
+  async flush() {
+    clearTimeout(this._t); this._t = null;
+    if (!this.on() || this._busy) return;
+    this._busy = true;
+    try {
+      while (this._pend.size) {
+        const id = this._pend.values().next().value; this._pend.delete(id);
+        const rec = await DB.get(id); if (!rec) continue;
+        if (this.done()[id] === rec.upd) continue;
+        this.setState(`☁ 上傳「${rec.nm}」中…`);
+        await this.upload(rec);
+      }
+      this.setState(this.summary());
+    } catch (e) {
+      console.error(e);
+      this.setState('☁ 上傳失敗（' + (e.message || e) + '），等一下會再試');
+      this._t = setTimeout(() => this.syncAll(), 60000);
+    } finally { this._busy = false; }
+  },
+  async upload(rec) {
+    const blob = await Backup.pack([rec]);
+    const res = await fetch(CLOUD_API + (await this.hash()) + '/' + rec.id, {
+      method: 'PUT', body: blob,
+      headers: { 'x-nm': encodeURIComponent(rec.nm || ''), 'x-upd': String(rec.upd || 0), 'x-w': String(rec.w), 'x-h': String(rec.h) },
+    });
+    if (!res.ok) throw new Error(res.status === 413 ? '這張太大，超過 95MB' : '伺服器 ' + res.status);
+    this.markDone(rec.id, rec.upd);
+  },
+  /* 作品集打開時：把還沒傳、或傳完又改過的都補傳 */
+  async syncAll() {
+    if (!this.on()) return;
+    const arts = await DB.all(), d = this.done();
+    for (const a of arts) if (d[a.id] !== a.upd) this._pend.add(a.id);
+    if (this._pend.size) this.flush(); else this.setState(this.summary());
+  },
+  summary() {
+    const n = Object.keys(this.done()).length;
+    return `☁ 雲端備份開著，${n} 張已上傳`;
+  },
+  async remove(id) {
+    if (!this.on()) return;
+    this._pend.delete(id); this.markDone(id, null);
+    try { await fetch(CLOUD_API + (await this.hash()) + '/' + id, { method: 'DELETE' }); } catch (e) {}
+  },
+  async list() {
+    const res = await fetch(CLOUD_API + (await this.hash()), { cache: 'no-store' });
+    if (!res.ok) throw new Error('伺服器 ' + res.status);
+    return res.json();
+  },
+  /* 從雲端拿回來：這台沒有的、或雲端比較新的才下載 */
+  async restore() {
+    if (!this.on()) return;
+    Dialog.open(`<h3>從雲端拿回作品…</h3><p class="small" id="cloudrs">讀取清單中</p>`);
+    let add = 0, upd = 0, same = 0, fail = 0;
+    try {
+      const list = await this.list();
+      const el = () => document.getElementById('cloudrs');
+      let i = 0;
+      for (const it of list) {
+        i++;
+        const cur = await DB.get(it.id);
+        if (cur && (cur.upd || 0) >= it.upd) { same++; continue; }
+        if (el()) el().textContent = `下載第 ${i} / ${list.length} 張：${decodeURIComponent(it.nm || '')}`;
+        try {
+          const res = await fetch(CLOUD_API + (await this.hash()) + '/' + it.id, { cache: 'no-store' });
+          if (!res.ok) throw new Error(res.status);
+          const r = await Backup.unpack(await res.arrayBuffer());
+          for (const a of r.arts) { this.markDone(a.id, a.upd); await DB.put(a); }
+          cur ? upd++ : add++;
+        } catch (e) { console.error(e); fail++; }
+      }
+      Dialog.close(); Gallery.show();
+      toast(list.length ? `拿回來了：新增 ${add} 張` + (upd ? `、更新 ${upd} 張` : '') + (same ? `、${same} 張這台已經有` : '') + (fail ? `、${fail} 張失敗` : '')
+                        : '這組備份碼在雲端還沒有作品');
+    } catch (e) { Dialog.close(); toast('連不到雲端：' + (e.message || e)); }
+  },
+
+  /* ---- 介面 ---- */
+  menu() {
+    if (!this.on()) {
+      Dialog.open(`
+        <h3>雲端備份</h3>
+        <p class="small">打開後，每張作品存檔完會自動上傳一份到雲端。換 iPad、App 被刪掉、重置，輸入備份碼就能全部拿回來。</p>
+        <div class="menulist">
+          <button class="btn" onclick="Cloud.start()">第一次用：產生備份碼</button>
+          <button class="btn ghost" onclick="Cloud.askCode()">我已經有備份碼（拿回作品）</button>
+          <button class="btn ghost" onclick="Dialog.close()">取消</button>
+        </div>`);
+      return;
+    }
+    Dialog.open(`
+      <h3>雲端備份</h3>
+      <p class="small">你的備份碼（截圖或抄下來，弄丟就拿不回來）：</p>
+      <div class="cloudcode">${this.fmt(this.code())}</div>
+      <p class="small" id="cloudst">${this.state || this.summary()}</p>
+      <div class="menulist">
+        <button class="btn" onclick="Cloud.syncAll();toast('開始上傳還沒傳的作品')">現在全部上傳</button>
+        <button class="btn ghost" onclick="Cloud.restore()">從雲端拿回作品</button>
+        <button class="btn ghost" onclick="Cloud.askOff()">在這台關掉雲端備份</button>
+        <button class="btn ghost" onclick="Dialog.close()">關閉</button>
+      </div>`);
+  },
+  start() {
+    const c = this.newCode();
+    this.setCode(c);
+    Dialog.open(`
+      <h3>你的備份碼</h3>
+      <p class="small"><b>現在就截圖或抄下來。</b>拿回作品只能靠它，我們也查不到。</p>
+      <div class="cloudcode">${this.fmt(c)}</div>
+      <div class="dlgacts"><button class="btn" onclick="Dialog.close();Gallery.show();Cloud.syncAll()">記好了，開始備份</button></div>`);
+  },
+  askCode() {
+    Dialog.open(`
+      <h3>輸入備份碼</h3>
+      <p class="small">之前在別台（或刪掉之前）用的那組，大小寫、橫線都沒關係。</p>
+      <input id="cloudin" class="cloudin" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX">
+      <div class="dlgacts">
+        <button class="btn ghost" onclick="Dialog.close()">取消</button>
+        <button class="btn" onclick="Cloud.useCode()">拿回作品</button>
+      </div>`);
+    setTimeout(() => { const i = document.getElementById('cloudin'); if (i) i.focus(); }, 50);
+  },
+  async useCode() {
+    const v = this.norm(document.getElementById('cloudin').value);
+    if (v.length !== 20) { toast('備份碼是 20 個字（4 組 × 5 個）'); return; }
+    this.setCode(v);
+    await this.restore();
+    this.syncAll();
+  },
+  askOff() {
+    Dialog.open(`
+      <h3>關掉雲端備份？</h3>
+      <p class="small">雲端上已經傳的作品還在，之後輸入同一組備份碼可以再打開。<br>備份碼：<b>${this.fmt(this.code())}</b></p>
+      <div class="dlgacts">
+        <button class="btn ghost" onclick="Cloud.menu()">取消</button>
+        <button class="btn danger" onclick="Cloud.setCode('');Dialog.close();Gallery.show()">關掉</button>
+      </div>`);
+  },
+};
+
 /* ---------------- 啟動 ---------------- */
-document.addEventListener('visibilitychange', () => { if (document.hidden && Studio.rec) Studio.saveNow(); });
+document.addEventListener('visibilitychange', async () => { if (document.hidden) { if (Studio.rec) await Studio.saveNow(); Cloud.flush(); } });
 window.addEventListener('pagehide', () => { if (Studio.rec) Studio.saveNow(); });
 /* iOS Safari：擋掉整頁縮放（畫布自己的兩指縮放不受影響） */
 document.addEventListener('gesturestart', e => e.preventDefault());

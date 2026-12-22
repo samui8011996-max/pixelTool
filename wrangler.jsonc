@@ -1,8 +1,13 @@
-// Cloudflare Workers 靜態網站設定：整個資料夾就是網站，不用建置
+// Cloudflare Workers：整個資料夾就是網站（不用建置），/api/ 開頭的交給 worker.js（雲端備份，存在 R2）
 {
   "name": "pixeltool",
+  "main": "worker.js",
   "compatibility_date": "2025-06-01",
   "assets": {
-    "directory": "."
-  }
+    "directory": ".",
+    "binding": "ASSETS"
+  },
+  "r2_buckets": [
+    { "binding": "BAK", "bucket_name": "pixeltool-backups" }
+  ]
 }
