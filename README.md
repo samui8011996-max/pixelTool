@@ -18,7 +18,7 @@
 - 家具庫：素材 → 家具庫，`furniture/`（從房間 PSD 拆出來的牆、地板、視窗框、家具…，`data.js` 是清單）
 - CabinFun 素材：`furniture/CabinFun/`（魚獲、料理、食材、作物花卉、動物、角色、場景、物件圖示），清單在 `furniture/cabinfun.js`，跟家具庫同一個面板
 - 翻轉：選取那排「↔ 左右翻轉」「↕ 上下翻轉」，有圈只翻圈住的（套索形狀也跟著翻），沒圈就整層；編輯蒙版時翻蒙版
-- 配色：復古玫瑰（Petal Ivory / Dusty Blush / Muted Rose / Merlot / Black Cherry）
+- 配色：跟 CabinFun 遊戲同一套（羊皮紙 #f1ead4、深褐字 #423926、橄欖綠 #7A7612、金 #b0883a）；圖示是遊戲裡的調色盤 create_icon
 
 ## iPad 手勢（跟 Procreate 一樣）
 - 手指不畫圖，畫圖只用 Apple Pencil（電腦用滑鼠照常畫）

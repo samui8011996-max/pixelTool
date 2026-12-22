@@ -1,7 +1,7 @@
   :root{
-    --paper:#F5EBE8; --paper2:#E8D8D4; --ink:#40141F; --ink2:#7A4F55;
-    --line:#DCC5C0; --line2:#B98983; --accent:#8C2F3F; --accent2:#B98983;
-    --gold:#b0883a; --danger:#a8323e; --card:#FBF5F3; --shadow:rgba(64,20,31,.16);
+    --paper:#f1ead4; --paper2:#e3dabd; --ink:#423926; --ink2:#6e6450;
+    --line:#cabf9f; --line2:#b7a78c; --accent:#7A7612; --accent2:#6e7a48;
+    --gold:#b0883a; --danger:#a85d4c; --card:#f3f5e7; --shadow:rgba(66,57,38,.16);
     --grass:#c9c46b; --grass2:#c2bd63; --sky:#12a7cd; --fence:#8a6b45;
     --soil:#7a5a3c; --floor:#e3c79a; --floor2:#d8b985;
   }
@@ -21,7 +21,7 @@
     -webkit-text-size-adjust:100%;touch-action:manipulation;overscroll-behavior:none}
   button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
   /* 比 .splash(80) 高，開場畫面上的「找回碼」面板才蓋得過去 */
-  .mask{position:fixed;inset:0;background:#40141F66;z-index:90;display:none;align-items:flex-end;justify-content:center}
+  .mask{position:fixed;inset:0;background:#42392666;z-index:90;display:none;align-items:flex-end;justify-content:center}
   .mask.show{display:flex}
   .sheet{background:var(--paper);width:100%;max-width:640px;border-radius:18px 18px 0 0;padding:16px 16px 22px;max-height:82vh;overflow:auto}
   .sheethead{display:flex;align-items:center;margin-bottom:10px}
@@ -78,7 +78,7 @@
   .pxtools{display:flex;flex-direction:column;gap:4px}
   .pxtool{display:flex;align-items:center;gap:6px;padding:6px;border-radius:9px;
     background:var(--card);border:2px solid var(--line);font-size:12px;font-weight:700;color:var(--ink)}
-  .pxtool.on{border-color:var(--accent);background:#F3E1E1;color:var(--accent)}
+  .pxtool.on{border-color:var(--accent);background:#e8e6c3;color:var(--accent)}
   .pxtool .pxi{width:17px;height:17px}
   .pxtool u{text-decoration:none}
   /* 直線是套在筆／橡皮擦上的開關，方框↔套索是套在選取上的，所以跟工具分開排 */
@@ -102,7 +102,7 @@
   .pxstr{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 4px;font-size:12px;padding:2px 4px;width:0;min-width:100%;box-sizing:border-box}
   .pxstr input{grid-column:1 / -1;width:100%;min-width:0;margin:0;accent-color:var(--accent)}
   .pxstr b{font-weight:normal;text-align:right}
-  .pxmode.on{border-color:var(--accent);background:#F3E1E1;color:var(--accent)}
+  .pxmode.on{border-color:var(--accent);background:#e8e6c3;color:var(--accent)}
 
   /* 筆刷大小做成一塊看得見的面板，而且數字放大——
      這是畫圖時最常改的東西，不該縮在角落 */
@@ -117,7 +117,7 @@
   .pxswalpha{background-image:linear-gradient(45deg,#0002 25%,transparent 25%,transparent 75%,#0002 75%),
     linear-gradient(45deg,#0002 25%,transparent 25%,transparent 75%,#0002 75%);
     background-size:8px 8px;background-position:0 0,4px 4px;background-color:#fff}
-  .pxswalpha.on{border-color:var(--accent);box-shadow:0 0 0 2px #8C2F3F33}
+  .pxswalpha.on{border-color:var(--accent);box-shadow:0 0 0 2px #7A761244}
   .pxcur{display:flex;align-items:center;gap:6px;margin-top:6px}
   .pxcur > span:first-child{width:24px;height:24px;border-radius:6px;border:2px solid var(--ink2);flex:none}
   /* 色碼可以直接打字改 */
@@ -128,23 +128,23 @@
 
   /* ---- 中間：畫布，剩下的空間全給它 ---- */
   .pxcanvas{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
-  .pxwrap{flex:1;min-height:0;overflow:auto;background:#D9C3BF;border:2px solid var(--line2);
+  .pxwrap{flex:1;min-height:0;overflow:auto;background:#d6cbae;border:2px solid var(--line2);
     border-radius:8px;padding:6px;display:flex}
   /* margin:auto 讓圖在框裡置中；圖比框大時 margin 會自動歸零，
      不會像 justify-content:center 那樣把左上角推到捲不到的地方 */
   /* 畫布的邊界：透明的地方鋪淺色棋盤格、外面描一圈框，才看得出能畫的範圍到哪。
      框用 box-shadow 畫——不佔版面，getBoundingClientRect 不變，點下去的格子不會偏掉（用 border 會偏） */
   /* 畫圖工具的「素材」面板（25_pxassets）：蓋在編輯器上，樣子跟一般的 .sheet 一樣 */
-  .pxassets{position:absolute;inset:0;z-index:20;background:#40141F66;display:none;align-items:flex-end;justify-content:center}
+  .pxassets{position:absolute;inset:0;z-index:20;background:#42392666;display:none;align-items:flex-end;justify-content:center}
   .pxassets.on{display:flex}
   .pxassets .sheet{max-height:80vh}
   /* pxStage：撐成畫布「轉完之後」的外接方框，靠 margin:auto 在框裡置中；
      圖比框大時 margin 自動歸零，不會把左上角推到捲不到的地方 */
   .pxstage{margin:auto;position:relative;flex:none}
   .pxwrap canvas{position:absolute;left:0;top:0;transform-origin:50% 50%;image-rendering:pixelated;touch-action:none;cursor:crosshair;
-    box-shadow:0 0 0 1px #7A4F55, 0 0 0 3px #FBF5F3;
-    background-color:#FDF8F7;
-    background-image:conic-gradient(#EFE1DE 25%, transparent 0 50%, #EFE1DE 0 75%, transparent 0);
+    box-shadow:0 0 0 1px #6e6450, 0 0 0 3px #f3f5e7;
+    background-color:#faf6ea;
+    background-image:conic-gradient(#ece4cc 25%, transparent 0 50%, #ece4cc 0 75%, transparent 0);
     background-size:12px 12px}
   .pxhint{flex:0 0 auto;min-height:16px}
   /* 畫布正下方那條：縮放、移動畫面、複製剪下貼上 */
@@ -185,13 +185,13 @@
   .pxtipsbox{right:12px;bottom:56px;width:330px;max-width:calc(100vw - 24px)}
   .pxtipgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
   .pxtip{display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 2px;
-    border:2px solid var(--line2);border-radius:6px;background:#D9C3BF;font-size:11px;color:var(--ink)}
-  .pxtip.on{border-color:var(--accent);box-shadow:0 0 0 2px #8C2F3F33}
+    border:2px solid var(--line2);border-radius:6px;background:#d6cbae;font-size:11px;color:var(--ink)}
+  .pxtip.on{border-color:var(--accent);box-shadow:0 0 0 2px #7A761244}
   .pxtip u{text-decoration:none;white-space:nowrap}
   .pxtipcv{image-rendering:pixelated;display:block}
   .pxtip .pxtipcv{width:40px;height:96px}
   .pxtipbtn{display:inline-flex;align-items:center;gap:4px}
-  .pxtipbtn .pxtipcv{width:20px;height:20px;background:#D9C3BF;border-radius:3px}
+  .pxtipbtn .pxtipcv{width:20px;height:20px;background:#d6cbae;border-radius:3px}
   .pxtipbtn u{text-decoration:none}
   .pxadjrow{display:flex;align-items:center;gap:6px;font-size:12px;margin:5px 0;color:var(--ink2)}
   .pxadjrow input{flex:1;min-width:0}
@@ -416,7 +416,7 @@
     border:1px solid var(--line2);font-size:11px;padding:0}
   .pklay{display:flex;align-items:center;gap:3px;padding:2px;border:2px solid transparent;
     border-radius:8px;margin-bottom:3px;background:var(--paper)}
-  .pklay.on{border-color:var(--accent);background:#F3E1E1}
+  .pklay.on{border-color:var(--accent);background:#e8e6c3}
   /* 左滑露出來的鈕：平常藏在卡片右邊外面，.pkopen 滑進來；拖曳中跟著手指（--sw） */
   .pklay{position:relative;overflow:hidden;touch-action:pan-y}
   .pkswipe{position:absolute;top:0;right:0;bottom:0;display:flex;z-index:2;
@@ -424,15 +424,15 @@
   .pklay.pkopen .pkswipe{transform:translateX(0)}
   .pklay.pkdrag .pkswipe{transition:none;transform:translateX(var(--sw,100%))}
   .pkswipe button{border:0;margin:0;padding:0 9px;font-family:inherit;font-size:12px;color:#fff;cursor:pointer}
-  .pkswipe .pkswlock{background:var(--muted,#B98983)}
-  .pkswipe .pkswdup{background:#9A6A6E}
-  .pkswipe .pkswdel{background:#8C2F3F}
+  .pkswipe .pkswlock{background:var(--muted,#b7a78c)}
+  .pkswipe .pkswdup{background:#8a7f66}
+  .pkswipe .pkswdel{background:#a85d4c}
   /* 蒙版 / 剪裁 / 上鎖：那排操作鈕各一顆，開著的層在卡片上點一個小記號 */
   .pkflag.on{background:var(--accent);border-color:var(--accent);color:#fff}
   .pkdot{width:6px;height:6px;flex:none;border-radius:50%}
   .pkmaskdot{border-radius:2px;border:1px solid var(--ink2);
     background:linear-gradient(135deg,#fff 50%,var(--ink2) 50%)}
-  .pkmaskdot.on{border-color:var(--accent);box-shadow:0 0 0 2px #8C2F3F33}
+  .pkmaskdot.on{border-color:var(--accent);box-shadow:0 0 0 2px #7A761244}
   .pkclipdot{background:var(--accent)}
   .pklockdot{background:var(--danger)}
   .pklay .pkeye{width:18px;font-size:11px;padding:0}
@@ -476,7 +476,7 @@
   .pxlibgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px;max-height:46vh;overflow:auto;padding:2px}
   .pxlibit{display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px;border:2px solid var(--line);border-radius:8px;background:var(--card);font-size:11px;color:var(--ink)}
   .pxlibit span{width:68px;height:68px;display:flex;align-items:center;justify-content:center;border-radius:4px;
-    background-color:#FDF8F7;background-image:conic-gradient(#EFE1DE 25%,transparent 0 50%,#EFE1DE 0 75%,transparent 0);background-size:8px 8px}
+    background-color:#faf6ea;background-image:conic-gradient(#ece4cc 25%,transparent 0 50%,#ece4cc 0 75%,transparent 0);background-size:8px 8px}
   .pxlibit img{image-rendering:pixelated}
   .pxlibit u{text-decoration:none;width:100%;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .pxlibit:active{border-color:var(--accent)}

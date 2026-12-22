@@ -16,8 +16,8 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area
 .card{background:var(--card);border:2px solid var(--line2);border-radius:14px;overflow:hidden;
   display:flex;flex-direction:column;padding:0;text-align:left}
 .card .thumb{aspect-ratio:1;width:100%;display:flex;align-items:center;justify-content:center;padding:12px;
-  background-color:#FDF8F7;
-  background-image:conic-gradient(#EFE1DE 25%,transparent 0 50%,#EFE1DE 0 75%,transparent 0);
+  background-color:#faf6ea;
+  background-image:conic-gradient(#ece4cc 25%,transparent 0 50%,#ece4cc 0 75%,transparent 0);
   background-size:16px 16px;border-bottom:2px solid var(--line)}
 .card .thumb img{max-width:100%;max-height:100%;image-rendering:pixelated}
 .card .meta{display:grid;grid-template-columns:1fr auto;align-items:center;padding:8px 10px;gap:0 6px}
@@ -32,14 +32,14 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area
 .newcard:active{background:var(--line)}
 
 /* ---------- 對話框 ---------- */
-.dlg{position:fixed;inset:0;z-index:200;background:#40141F66;display:none;align-items:center;justify-content:center;padding:20px}
+.dlg{position:fixed;inset:0;z-index:200;background:#42392666;display:none;align-items:center;justify-content:center;padding:20px}
 .dlg.on{display:flex}
 .dlgbox{background:var(--paper);border:2px solid var(--line2);border-radius:16px;padding:20px;
   width:100%;max-width:440px;max-height:86vh;overflow:auto;box-shadow:0 10px 30px var(--shadow)}
 .dlgbox h3{margin:0 0 10px;font-size:20px;font-weight:normal}
 .sizes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0 14px}
 .sizes button{background:var(--card);border:2px solid var(--line2);border-radius:10px;padding:12px 4px;font-size:14px}
-.sizes button:active{border-color:var(--accent);background:#F3E1E1}
+.sizes button:active{border-color:var(--accent);background:#e8e6c3}
 .sizerow{display:flex;align-items:center;gap:10px;margin:8px 0}
 .sizerow label,.nmrow{display:flex;align-items:center;gap:6px;flex:1}
 .nmrow{margin:10px 0}

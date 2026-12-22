@@ -2049,7 +2049,7 @@ const PixEd = {
     /* 直線拖曳中的預覽 */
     if (preview) {
       g.globalAlpha = .55;
-      g.fillStyle = this.tool === 'erase' ? '#D9C3BF' : this.color;
+      g.fillStyle = this.tool === 'erase' ? '#d6cbae' : this.color;
       /* 照筆尖真正會塗到的格子畫，網點筆尖預覽出來也是網點 */
       const seen = new Set();
       for (const [x0, y0] of preview) for (const [x, y] of this.tipCells(x0, y0)) {
