@@ -39,9 +39,10 @@ const PX_BLENDS = [
 ];
 
 const PX_ZOOM_MAX = 64;
-/* iPad 版：Safari 的 canvas 最大大約 1670 萬像素（4096×4096），超過整張會變白。
-   大畫布的最大倍率照這個算，不是固定 64。 */
-const PX_CANVAS_AREA = 16000000, PX_CANVAS_SIDE = 8192;
+/* 畫布「內部」最多幾倍（顯示再用 CSS 放大，像素一樣是方的）。
+   iPad 的 Safari 所有 canvas 加起來有記憶體上限，超過了畫面會整塊突然消失（滑一滑就不見）；
+   畫布、疊圖快取各一張這麼大，所以每張壓在 400 萬像素以內。 */
+const PX_CANVAS_AREA = 4000000, PX_CANVAS_SIDE = 4096;
 function pxZoomMax(w, h) {
   return Math.max(1, Math.min(PX_ZOOM_MAX,
     Math.floor(Math.sqrt(PX_CANVAS_AREA / (w * h))), Math.floor(PX_CANVAS_SIDE / Math.max(w, h))));

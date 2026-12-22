@@ -137,7 +137,7 @@
   /* 畫圖工具的「素材」面板（25_pxassets）：蓋在編輯器上，樣子跟一般的 .sheet 一樣 */
   .pxassets{position:absolute;inset:0;z-index:20;background:#42392666;display:none;align-items:flex-end;justify-content:center}
   .pxassets.on{display:flex}
-  .pxassets .sheet{max-height:80vh}
+  .pxassets .sheet{max-height:80vh;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
   /* pxStage：撐成畫布「轉完之後」的外接方框，靠 margin:auto 在框裡置中；
      圖比框大時 margin 自動歸零，不會把左上角推到捲不到的地方 */
   .pxstage{margin:auto;position:relative;flex:none}
@@ -473,7 +473,7 @@
   /* 家具庫：分類按鈕＋縮圖格子 */
   .pxlibq{width:120px;font-family:inherit;font-size:13px;padding:4px 7px;border:2px solid var(--line2);border-radius:6px;background:var(--paper);color:var(--ink)}
   .pxlibtabs{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 8px}
-  .pxlibgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px;max-height:46vh;overflow:auto;padding:2px}
+  .pxlibgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px;padding:2px}   /* 不要再包一層捲動：iPad 上捲動裡面再捲動，滑一滑內容會消失 */
   .pxlibit{display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px;border:2px solid var(--line);border-radius:8px;background:var(--card);font-size:11px;color:var(--ink)}
   .pxlibit span{width:68px;height:68px;display:flex;align-items:center;justify-content:center;border-radius:4px;
     background-color:#faf6ea;background-image:conic-gradient(#ece4cc 25%,transparent 0 50%,#ece4cc 0 75%,transparent 0);background-size:8px 8px}
