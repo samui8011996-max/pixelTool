@@ -293,6 +293,14 @@ const Gallery = {
           <button class="more" onclick="Gallery.menu('${a.id}')" aria-label="更多">⋯</button>
         </div>
       </div>`).join('');
+    const bar = document.getElementById('bakbar');
+    if (bar) {
+      const due = Backup.due(this.arts);
+      bar.className = 'bakbar' + (due ? ' due' : '');
+      bar.innerHTML = `<span class="small">${due ? '⚠ 作品只存在這台裝置，刪掉 App 就沒了。' : ''}${Backup.ago()}</span>
+        <button class="btn sm${due ? '' : ' ghost'}" onclick="Backup.make()">備份全部作品</button>
+        <button class="btn sm ghost" onclick="Backup.pick()">還原備份</button>`;
+    }
     g.innerHTML = `
       <button class="card newcard" onclick="Gallery.askNew()"><span>＋</span><b>新畫布</b></button>
       <button class="card newcard" onclick="Gallery.fromImage()"><span>🖼</span><b>從圖片開始</b></button>
@@ -461,6 +469,136 @@ const Gallery = {
       </div>`);
   },
   async del(id) { await DB.del(id); Dialog.close(); this.show(); toast('刪掉了'); },
+};
+
+/* ---------------- 備份／還原 ----------------
+   作品只存在這台裝置的瀏覽器裡（IndexedDB）；從主畫面刪掉 App、清 Safari 資料就全沒了。
+   備份＝把全部作品打包成一個 .pxbak 檔，存到「檔案」/ iCloud Drive / 傳給自己；
+   還原＝選回那個檔案，作品加回作品集（同一張只在備份比較新時才蓋過去，不會刪任何東西）。
+
+   檔案格式：gzip 包著 [PXBAK1][4 位元組 header 長度][header JSON][一段段二進位]。
+   圖層像素是 Uint8ClampedArray，JSON 裡換成 {$bin: 第幾段, t: 型別}，原封不動存，不轉 PNG。 */
+const BAK_MAGIC = 'PXBAK1';
+const BAK_REMIND_DAYS = 3;
+const Backup = {
+  last() { return Prefs.load().lastBackup || 0; },
+  /* 有作品比上次備份還新，而且離上次備份超過幾天 → 作品集上面跳提醒 */
+  due(arts) {
+    const last = this.last();
+    if (!arts.length || !arts.some(a => (a.upd || 0) > last)) return false;
+    return Date.now() - last > BAK_REMIND_DAYS * 864e5;
+  },
+  ago() {
+    const last = this.last(); if (!last) return '還沒備份過';
+    const d = Math.floor((Date.now() - last) / 864e5);
+    return d < 1 ? '上次備份：今天' : `上次備份：${d} 天前`;
+  },
+  async pack(arts) {
+    const bins = [];
+    const walk = v => {
+      if (ArrayBuffer.isView(v)) { bins.push(v); return { $bin: bins.length - 1, t: v.constructor.name }; }
+      if (Array.isArray(v)) return v.map(walk);
+      if (v && typeof v === 'object') { const o = {}; for (const k in v) o[k] = walk(v[k]); return o; }
+      return v;
+    };
+    const head = JSON.stringify({ v: 1, date: Date.now(), arts: arts.map(walk), lens: null });
+    const lens = bins.map(b => b.byteLength);
+    const hb = new TextEncoder().encode(head.replace('"lens":null', '"lens":' + JSON.stringify(lens)));
+    const len = new Uint8Array(4); new DataView(len.buffer).setUint32(0, hb.length);
+    const raw = new Blob([BAK_MAGIC, len, hb, ...bins.map(b => new Uint8Array(b.buffer, b.byteOffset, b.byteLength))]);
+    if (typeof CompressionStream === 'undefined') return raw;
+    return new Response(raw.stream().pipeThrough(new CompressionStream('gzip'))).blob();
+  },
+  async unpack(buf) {
+    let u = new Uint8Array(buf);
+    if (u[0] === 0x1f && u[1] === 0x8b) {
+      if (typeof DecompressionStream === 'undefined') throw new Error('這個瀏覽器太舊，解不開備份檔');
+      u = new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    }
+    if (new TextDecoder().decode(u.subarray(0, 6)) !== BAK_MAGIC) throw new Error('這不是像素畫工作室的備份檔');
+    const hl = new DataView(u.buffer, u.byteOffset + 6, 4).getUint32(0);
+    const head = JSON.parse(new TextDecoder().decode(u.subarray(10, 10 + hl)));
+    const T = { Uint8ClampedArray, Uint8Array, Uint16Array, Float32Array, Int16Array, Uint32Array, Int32Array };
+    const offs = []; let p = 10 + hl;
+    for (const n of head.lens) { offs.push(p); p += n; }
+    const walk = v => {
+      if (Array.isArray(v)) return v.map(walk);
+      if (v && typeof v === 'object') {
+        if ('$bin' in v) {
+          const C = T[v.t] || Uint8Array, n = head.lens[v.$bin], o = offs[v.$bin];
+          return new C(u.slice(o, o + n).buffer);
+        }
+        const o = {}; for (const k in v) o[k] = walk(v[k]); return o;
+      }
+      return v;
+    };
+    return { date: head.date, arts: head.arts.map(walk) };
+  },
+  async make() {
+    if (Studio.rec) await Studio.saveNow();
+    const arts = await DB.all();
+    if (!arts.length) { toast('還沒有作品可以備份'); return; }
+    Dialog.open(`<h3>備份中…</h3><p class="small">${arts.length} 張作品打包中，大圖要等一下。</p>`);
+    let blob;
+    try { blob = await this.pack(arts); }
+    catch (e) { console.error(e); Dialog.close(); toast('備份失敗：' + (e.message || e)); return; }
+    const d = new Date(), pad = n => String(n).padStart(2, '0');
+    const name = `像素畫備份_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}.pxbak`;
+    this._file = new File([blob], name, { type: 'application/octet-stream' });
+    const mb = blob.size / 1048576;
+    /* 分享選單一定要在「點一下」裡面開（iOS 等太久就不讓開），所以打包完再讓人按一次 */
+    Dialog.open(`
+      <h3>備份好了</h3>
+      <p class="small">${arts.length} 張作品，${mb < 1 ? Math.max(1, Math.round(blob.size / 1024)) + ' KB' : mb.toFixed(1) + ' MB'}。<br>
+        iPad：按「存起來」→ 選「儲存到檔案」，建議存到 iCloud Drive，App 刪掉也還在。<br>
+        要拿回來：作品集上面「還原備份」選這個檔案。</p>
+      <div class="dlgacts">
+        <button class="btn ghost" onclick="Dialog.close()">先不要</button>
+        <button class="btn" onclick="Backup.save()">存起來</button>
+      </div>`);
+  },
+  async save() {
+    const f = this._file; if (!f) return;
+    const touch = matchMedia('(pointer:coarse)').matches;
+    let ok = false;
+    if (touch && navigator.canShare && navigator.canShare({ files: [f] })) {
+      try { await navigator.share({ files: [f], title: f.name }); ok = true; }
+      catch (e) { if (e && e.name === 'AbortError') { toast('沒有存，備份檔還沒存到任何地方'); return; } }
+    }
+    if (!ok) {
+      const url = URL.createObjectURL(f), a = document.createElement('a');
+      a.href = url; a.download = f.name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }
+    const p = Prefs.load(); p.lastBackup = Date.now(); Prefs.save(p);
+    this._file = null;
+    Dialog.close(); Gallery.show();
+    toast('備份存好了：' + f.name);
+  },
+  pick() {
+    const inp = document.createElement('input');
+    inp.type = 'file';                       // 不設 accept：iPad 不認得 .pxbak，設了反而選不到
+    inp.onchange = async () => {
+      const f = inp.files && inp.files[0]; if (!f) return;
+      Dialog.open(`<h3>還原中…</h3><p class="small">讀取「${escH(f.name)}」</p>`);
+      let r;
+      try { r = await this.unpack(await f.arrayBuffer()); }
+      catch (e) { console.error(e); Dialog.close(); toast(e.message || '讀不出這個備份檔'); return; }
+      let add = 0, upd = 0, same = 0;
+      for (const a of r.arts) {
+        if (!a || !a.id || !a.w || !a.h) continue;
+        const cur = await DB.get(a.id);
+        if (!cur) { await DB.put(a); add++; }
+        else if ((a.upd || 0) > (cur.upd || 0)) { await DB.put(a); upd++; }
+        else same++;
+      }
+      Dialog.close(); Gallery.show();
+      const when = r.date ? new Date(r.date).toLocaleString() : '';
+      toast(`還原好了（${when} 的備份）：新增 ${add} 張` + (upd ? `、更新 ${upd} 張` : '') + (same ? `、${same} 張這台已經有` : ''));
+    };
+    inp.click();
+  },
 };
 
 /* ---------------- 啟動 ---------------- */

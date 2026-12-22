@@ -11,6 +11,11 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area
 /* ---------- 作品集 ---------- */
 #gallery{height:100%;overflow:auto;-webkit-overflow-scrolling:touch;padding:0 20px 40px}
 .ghead{display:flex;align-items:baseline;gap:12px;padding:22px 2px 14px}
+.bakbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 2px 14px;padding:8px 12px;
+  border:2px solid var(--line);border-radius:12px;background:var(--card)}
+.bakbar .small{flex:1;min-width:180px}
+.bakbar.due{border-color:var(--gold);background:#f6ecc8}
+.bakbar.due .small{color:var(--ink)}
 .ghead h1{margin:0;font-size:26px;letter-spacing:1px;font-weight:normal}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:16px}
 .card{background:var(--card);border:2px solid var(--line2);border-radius:14px;overflow:hidden;

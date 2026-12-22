@@ -33,3 +33,4 @@
 推到 GitHub 的 main 就會自動部署（Workers 專案 pixeltool 連這個 repo，部署指令 `npx wrangler deploy`）。
 設定在 `wrangler.jsonc`：整個資料夾當靜態網站；`.assetsignore` 列出不上傳的檔案。
 改了檔案記得把 `sw.js` 的 `V` 加一。
+- 備份／還原：作品集上方「備份全部作品」打包成一個 .pxbak（gzip），iPad 存到檔案 / iCloud Drive；「還原備份」選回來，只新增或更新比較新的，不刪東西。超過 3 天沒備份會變黃提醒
