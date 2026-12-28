@@ -22,6 +22,7 @@ const PREF_KEY = 'pixel_studio_prefs';
 const SITE_FILES = [
   { nm: 'Renee_sea', src: 'files/Renee_sea.psd' },
   { nm: 'Qttsix_room', src: 'files/Qttsix_room.psd' },
+  { nm: 'Renee', src: 'files/Renee.psd' },
 ];
 
 const PALETTE = [
